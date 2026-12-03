@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { Grid, Card, CardHeader, CardContent, Typography, TextField, Button, Box, Checkbox, Alert } from '@mui/material'
 
 import axiosInstance from '@/utils/axiosInterceptor'
+import { getProductClassificationLabel } from '@/utils/productClassification'
 import Documents from '@/components/Documents'
 import DeviceReports from '@/components/DeviceReports'
 import CheckIcon from '@mui/icons-material/Check';
@@ -72,25 +73,29 @@ const ProductViewLayout = () => {
 
 
 
-  const hasImage = Boolean(
-    !imageError && (product?.image?.name || (typeof product?.image === 'string' && product?.image.trim() !== ''))
-  );
+  const imageName = typeof product.image === 'string' ? product.image : product.image?.name
+  const hasImage = typeof imageName === 'string' && imageName.trim() !== ''
+  const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').replace(/\/$/, '')
 
   return (
     <Grid container spacing={2}>
-      {/* Columna izquierda (imagen) si existe y carga correctamente */}
+      {/* La imagen asociada se muestra para todos los roles, incluso si falla su carga. */}
       {hasImage && (
         <Grid item xs={12} md={3}>
           <Card>
-            <CardContent sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+            <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, justifyContent: 'center', alignItems: 'center' }}>
+              {imageError ? (
+                <Alert severity='warning'>El equipo tiene una imagen asociada, pero no se pudo cargar.</Alert>
+              ) : (
               <Image
-                src={`${process.env.NEXT_PUBLIC_API_URL}/media/${product.image.name || product.image}`}
+                src={`${apiBaseUrl}/media/${encodeURIComponent(imageName)}`}
                 alt={product.productName || 'Producto'}
                 width={300}
                 height={300}
                 style={{ objectFit: 'contain', maxWidth: '100%', height: 'auto' }}
                 onError={() => setImageError(true)}
               />
+              )}
             </CardContent>
           </Card>
         </Grid>
@@ -140,7 +145,7 @@ const ProductViewLayout = () => {
 
               <Grid item xs={4} sm={4}>
               <Typography>
-              <strong>Riesgo:</strong> {product.origin}
+              <strong>Clasificación:</strong> {getProductClassificationLabel(product.classification)}
             </Typography>
               </Grid>
 

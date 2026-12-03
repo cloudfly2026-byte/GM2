@@ -30,6 +30,7 @@ import TabList from '@mui/lab/TabList'
 
 import CustomTextField from '@/@core/components/mui/TextField'
 import { userMethods } from '@/utils/userMethods'
+import { productClassifications } from '@/utils/productClassification'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -53,7 +54,7 @@ const schema = yup.object().shape({
   status: yup.string().notOneOf(['0'], 'El estado es obligatorio'),
 
   invimaRegister: yup.string().required('El registro de inventario es obligatorio'),
-  origin: yup.string().required('El origen es obligatorio'),
+  origin: yup.string().required('La clasificación del riesgo es obligatoria'),
   voltage: yup.string().required('El voltaje es obligatorio'),
   power: yup.string().required('La potencia es obligatoria'),
   frequency: yup.string().required('La frecuencia es obligatoria'),
@@ -649,8 +650,7 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                         >
                           {[
                             { id: 0, name: 'Selecionar...' },
-                            { id: 1, name: 'Apoyo' },
-                            { id: 2, name: 'Biomedico' }
+                            ...productClassifications
                           ].map(item => (
                             <MenuItem key={item.id} value={item.id}>
                               {item.name}

@@ -58,6 +58,7 @@ import tableStyles from '@core/styles/table.module.css'
 
 import CheckListForm from '@/components/dialogs/form-checklist'
 import { userMethods } from '@/utils/userMethods'
+import { getProductClassificationLabel } from '@/utils/productClassification'
 import { Badge, Switch, Tooltip } from '@mui/material'
 import axiosInstance from '@/utils/axiosInterceptor'
 import ErrorDialog from '@/components/dialogs/ErrorDialog'
@@ -265,7 +266,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
         )
       }),
       columnHelper.accessor('origin', {
-        header: 'Riesgo',
+        header: 'Clasificación del riesgo',
         cell: ({ row }) => (
           <Typography className='font-medium' color='text.primary'>
             {row.original.origin}
@@ -292,7 +293,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
         header: 'Clasificación',
         cell: ({ row }) => (
           <Typography className='font-medium' color='text.primary'>
-            {row.original.classification}
+            {getProductClassificationLabel(row.original.classification)}
           </Typography>
         )
       }),
@@ -526,7 +527,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
         licensePlate: false, // Placa
         location: false,     // Ubicación
         invimaRegister: false, // Invima
-        origin: false,       // Riesgo
+        origin: false,       // Clasificación del riesgo
         select: true,        // Checkbox column
         action: true,        // Action column
         productType: false,      // Tipo de producto
