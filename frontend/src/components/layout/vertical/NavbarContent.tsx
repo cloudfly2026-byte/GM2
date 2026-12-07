@@ -16,10 +16,10 @@ const NavbarContent = () => {
     <div className={classnames(verticalLayoutClasses.navbarContent, 'flex items-center justify-between gap-4 is-full')}>
       <div className='flex items-center gap-4'>
         <NavToggle />
-        {/* <ModeDropdown /> */}
         <CustomerName />
       </div>
-      <div className='flex items-center'>
+      <div className='flex items-center gap-2'>
+        <ModeDropdown />
         <UserDropdown />
       </div>
     </div>

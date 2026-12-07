@@ -35,3 +35,6 @@
 # User-specific files
 ./backend/DS_Store
 ./bakend/Thumbs.db
+
+# Local reference template (not tracked in repo)
+/vuexy/
