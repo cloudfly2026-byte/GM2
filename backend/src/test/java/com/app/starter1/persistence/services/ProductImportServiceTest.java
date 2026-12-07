@@ -138,6 +138,36 @@ class ProductImportServiceTest {
     }
 
     @Test
+    @DisplayName("CA12: producto NUEVO incompleto exige todos los campos obligatorios del formulario de productos")
+    void validate_enforcesAllFormRequiredFieldsOnNewProduct() {
+        when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
+        stubCommonCatalogs();
+
+        ProductImportRowRequest incompleteNew = new ProductImportRowRequest();
+        incompleteNew.setRowNumber(2);
+        incompleteNew.setProductName("Equipo Incompleto");
+        incompleteNew.setProductCode("SER-INCOMP-1");
+        incompleteNew.setCustomer("10");
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setRows(List.of(incompleteNew));
+
+        ProductImportResponse res = importService.validate(req, "ingenieria");
+
+        assertEquals(0, res.getValidCount());
+        assertEquals(1, res.getErrorCount());
+        Map<String, String> errs = res.getRows().get(0).getErrors();
+        assertTrue(errs.containsKey("brand"));
+        assertTrue(errs.containsKey("typeDevice"));
+        assertTrue(errs.containsKey("classification"));
+        assertTrue(errs.containsKey("status"));
+        assertTrue(errs.containsKey("voltage"));
+        assertTrue(errs.containsKey("purchaseDate"));
+        assertTrue(errs.containsKey("bookValue"));
+        assertTrue(errs.containsKey("periodicity"));
+    }
+
+    @Test
     @DisplayName("CA14: detecta productos existentes con cambios (UPDATE), sin cambios (UNCHANGED) y duplicados dentro del archivo (ERROR)")
     void validate_detectsUpdatesUnchangedAndInBatchDuplicates() {
         when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));

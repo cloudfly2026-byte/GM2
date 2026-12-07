@@ -185,51 +185,7 @@ public class ProductImportService {
                 }
             }
 
-            // 2. Campo obligatorio mínimo (Nombre); los demás son opcionales si el Excel no los incluye
-            requireText(row.getProductName(), "productName", "El nombre es obligatorio.", errors);
-
-            // 3. Catálogos (opcionales si vienen vacíos; validación estricta si traen valor)
-            Long typeDeviceId = isNotBlank(row.getTypeDevice())
-                    ? resolveTypeDevice(row.getTypeDevice(), typeById, typeByName, errors)
-                    : null;
-            if (typeDeviceId != null) normalized.put("typeDevice", typeDeviceId);
-
-            String classificationCode = isNotBlank(row.getClassification())
-                    ? resolveClassification(row.getClassification(), errors)
-                    : null;
-            if (classificationCode != null) normalized.put("classification", classificationCode);
-
-            String statusCode = isNotBlank(row.getStatus())
-                    ? resolveStatus(row.getStatus(), errors)
-                    : null;
-            if (statusCode != null) normalized.put("status", statusCode);
-
-            String periodicityCode = isNotBlank(row.getPeriodicity())
-                    ? resolvePeriodicity(row.getPeriodicity(), errors)
-                    : null;
-            if (periodicityCode != null) normalized.put("periodicity", periodicityCode);
-
-            // 4. Fechas estrictas (opcionales si vienen vacías; si traen valor, YYYY-MM-DD o DD/MM/YYYY)
-            LocalDate purchaseDate = isNotBlank(row.getPurchaseDate())
-                    ? parseStrictDate(row.getPurchaseDate(), "purchaseDate", "Fecha de compra", errors)
-                    : null;
-            LocalDate warrantyStartDate = isNotBlank(row.getWarrantyStartDate())
-                    ? parseStrictDate(row.getWarrantyStartDate(), "warrantyStartDate", "Fecha inicio garantía", errors)
-                    : null;
-            LocalDate warrantyEndDate = isNotBlank(row.getWarrantyEndDate())
-                    ? parseStrictDate(row.getWarrantyEndDate(), "warrantyEndDate", "Fecha fin garantía", errors)
-                    : null;
-            if (purchaseDate != null) normalized.put("purchaseDate", purchaseDate.toString());
-            if (warrantyStartDate != null) normalized.put("warrantyStartDate", warrantyStartDate.toString());
-            if (warrantyEndDate != null) normalized.put("warrantyEndDate", warrantyEndDate.toString());
-
-            // 5. Valor contable numérico (opcional si viene vacío; si trae valor, validar número >= 0)
-            Long bookValue = isNotBlank(row.getBookValue())
-                    ? parseBookValue(row.getBookValue(), errors)
-                    : null;
-            if (bookValue != null) normalized.put("bookValue", bookValue);
-
-            // 6. Duplicados en archivo (ERROR) vs coincidencia con producto existente en BD (UPDATE / UNCHANGED)
+            // 2. Primero detectar coincidencia con producto existente en BD o duplicado dentro del archivo
             Product matchedExisting = null;
             if (resolvedCustomerId != null) {
                 loadCustomerExistingMaps(resolvedCustomerId, dbSerialMapByCustomer, dbPlateMapByCustomer);
@@ -254,6 +210,96 @@ public class ProductImportService {
                     }
                 }
             }
+
+            boolean isCreate = (matchedExisting == null);
+
+            // 3. Validaciones obligatorias del formulario de productos (obligatorias al CREAR; en UPDATE se validan si vienen en el archivo)
+            requireText(row.getProductName(), "productName", "El nombre es obligatorio.", errors);
+            if (isCreate) {
+                requireText(row.getBrand(), "brand", "La marca es obligatoria.", errors);
+                requireText(row.getModel(), "model", "El modelo es obligatorio.", errors);
+                requireText(row.getProductCode(), "productCode", "El número de serie es obligatorio.", errors);
+                requireText(row.getLicensePlate(), "licensePlate", "La placa es obligatoria.", errors);
+                requireText(row.getLocation(), "location", "La sede es obligatoria.", errors);
+                requireText(row.getPlacement(), "placement", "La ubicación es obligatoria.", errors);
+                requireText(row.getInvimaRegister(), "invimaRegister", "El registro Invima es obligatorio.", errors);
+                requireText(row.getOrigin(), "origin", "La clasificación del riesgo es obligatoria.", errors);
+                requireText(row.getVoltage(), "voltage", "El voltaje es obligatorio.", errors);
+                requireText(row.getPower(), "power", "La potencia es obligatoria.", errors);
+                requireText(row.getFrequency(), "frequency", "La frecuencia es obligatoria.", errors);
+                requireText(row.getAmperage(), "amperage", "Los amperios son obligatorios.", errors);
+                requireText(row.getSupplier(), "supplier", "El proveedor es obligatorio.", errors);
+                requireText(row.getWarranty(), "warranty", "La garantía es obligatoria.", errors);
+                requireText(row.getManual(), "manual", "El manual de usuario es obligatorio.", errors);
+            }
+
+            // 4. Catálogos (obligatorios al CREAR; en UPDATE opcionales si vienen vacíos, validación estricta si traen valor)
+            Long typeDeviceId = null;
+            if (isNotBlank(row.getTypeDevice())) {
+                typeDeviceId = resolveTypeDevice(row.getTypeDevice(), typeById, typeByName, errors);
+            } else if (isCreate) {
+                errors.put("typeDevice", "El tipo de dispositivo es obligatorio.");
+            }
+            if (typeDeviceId != null) normalized.put("typeDevice", typeDeviceId);
+
+            String classificationCode = null;
+            if (isNotBlank(row.getClassification())) {
+                classificationCode = resolveClassification(row.getClassification(), errors);
+            } else if (isCreate) {
+                errors.put("classification", "La clasificación es obligatoria.");
+            }
+            if (classificationCode != null) normalized.put("classification", classificationCode);
+
+            String statusCode = null;
+            if (isNotBlank(row.getStatus())) {
+                statusCode = resolveStatus(row.getStatus(), errors);
+            } else if (isCreate) {
+                errors.put("status", "El estado es obligatorio.");
+            }
+            if (statusCode != null) normalized.put("status", statusCode);
+
+            String periodicityCode = null;
+            if (isNotBlank(row.getPeriodicity())) {
+                periodicityCode = resolvePeriodicity(row.getPeriodicity(), errors);
+            } else if (isCreate) {
+                errors.put("periodicity", "La periodicidad es obligatoria.");
+            }
+            if (periodicityCode != null) normalized.put("periodicity", periodicityCode);
+
+            // 5. Fechas estrictas (obligatorias al CREAR; en UPDATE opcionales si vienen vacías)
+            LocalDate purchaseDate = null;
+            if (isNotBlank(row.getPurchaseDate())) {
+                purchaseDate = parseStrictDate(row.getPurchaseDate(), "purchaseDate", "Fecha de compra", errors);
+            } else if (isCreate) {
+                errors.put("purchaseDate", "La fecha de compra es obligatoria.");
+            }
+
+            LocalDate warrantyStartDate = null;
+            if (isNotBlank(row.getWarrantyStartDate())) {
+                warrantyStartDate = parseStrictDate(row.getWarrantyStartDate(), "warrantyStartDate", "Fecha inicio garantía", errors);
+            } else if (isCreate) {
+                errors.put("warrantyStartDate", "La fecha de inicio de garantía es obligatoria.");
+            }
+
+            LocalDate warrantyEndDate = null;
+            if (isNotBlank(row.getWarrantyEndDate())) {
+                warrantyEndDate = parseStrictDate(row.getWarrantyEndDate(), "warrantyEndDate", "Fecha fin garantía", errors);
+            } else if (isCreate) {
+                errors.put("warrantyEndDate", "La fecha de fin de garantía es obligatoria.");
+            }
+
+            if (purchaseDate != null) normalized.put("purchaseDate", purchaseDate.toString());
+            if (warrantyStartDate != null) normalized.put("warrantyStartDate", warrantyStartDate.toString());
+            if (warrantyEndDate != null) normalized.put("warrantyEndDate", warrantyEndDate.toString());
+
+            // 6. Valor contable numérico (obligatorio al CREAR; en UPDATE opcional si viene vacío)
+            Long bookValue = null;
+            if (isNotBlank(row.getBookValue())) {
+                bookValue = parseBookValue(row.getBookValue(), errors);
+            } else if (isCreate) {
+                errors.put("bookValue", "El valor contable es obligatorio.");
+            }
+            if (bookValue != null) normalized.put("bookValue", bookValue);
 
             if (!errors.isEmpty()) {
                 errorCount++;
