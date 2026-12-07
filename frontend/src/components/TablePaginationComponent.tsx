@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography'
 // Third Party Imports
 import type { useReactTable } from '@tanstack/react-table'
 
-const TablePaginationComponent = ({ table }: { table: ReturnType<typeof useReactTable> }) => {
+const TablePaginationComponent = ({ table }: { table: ReturnType<typeof useReactTable<any>> }) => {
   return (
     <div className='flex justify-between items-center flex-wrap pli-6 border-bs bs-auto plb-[12.5px] gap-2'>
       <Typography color='text.disabled'>

@@ -1,8 +1,12 @@
 package com.app.starter1.controllers;
 
 import com.app.starter1.dto.ProductFileRequest;
+import com.app.starter1.dto.ProductImportRequest;
+import com.app.starter1.dto.ProductImportResponse;
 import com.app.starter1.dto.ProductoRequest;
 import com.app.starter1.dto.ProductoRequestV;
+import com.app.starter1.persistence.services.ProductImportService;
+import org.springframework.security.core.Authentication;
 import com.app.starter1.persistence.entity.Contrato;
 import com.app.starter1.persistence.entity.Customer;
 import com.app.starter1.persistence.entity.Image;
@@ -43,6 +47,9 @@ public class ProductController {
     ProductService productService;
 
     @Autowired
+    ProductImportService productImportService;
+
+    @Autowired
     ObjectMapper objectMapper;
 
     @Autowired
@@ -65,6 +72,24 @@ public class ProductController {
     // Obtener todos los products
     public List<Product> findAll() {
         return productRepository.findAllWithImage();
+    }
+
+    @PostMapping("/import/validate")
+    public ResponseEntity<ProductImportResponse> validateImport(
+            @RequestBody ProductImportRequest importRequest,
+            Authentication authentication
+    ) {
+        ProductImportResponse response = productImportService.validate(importRequest, authentication.getName());
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/import/commit")
+    public ResponseEntity<ProductImportResponse> commitImport(
+            @RequestBody ProductImportRequest importRequest,
+            Authentication authentication
+    ) {
+        ProductImportResponse response = productImportService.commit(importRequest, authentication.getName());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/customer/{id_customer}")

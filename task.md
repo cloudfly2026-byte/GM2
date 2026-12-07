@@ -31,31 +31,31 @@ Plan: [PLAN_IMPLEMENTACION.md](PLAN_IMPLEMENTACION.md). Rama: `desarrollo`.
 
 ## 4. Backend de importación (CA12, CA14-CA19)
 
-- [ ] Resolver regla de duplicados y límites de carga.
-- [ ] ROJO: validación sin escrituras y permisos por cliente.
-- [ ] VERDE: endpoint de validación y errores por fila/campo.
-- [ ] ROJO: confirmación, revalidación, transacciones y reintentos.
-- [ ] VERDE: procesamiento y resumen de resultados.
+- [x] Resolver regla de duplicados (`Cliente+Serie`, fallback `Cliente+Placa` si serie es `NO APLICA`/`N/A`/`NT`/`S/N`) y límites de carga (`10 MB`, `1.000` filas, `10` hojas, fechas `YYYY-MM-DD` y `DD/MM/YYYY`).
+- [x] ROJO: validación sin escrituras y permisos por cliente (`ProductImportServiceTest`).
+- [x] VERDE: endpoint de validación (`POST /products/import/validate`) y errores por fila/campo.
+- [x] ROJO: confirmación, revalidación, transacciones por fila y reintentos idempotentes.
+- [x] VERDE: procesamiento (`POST /products/import/commit`) y resumen de resultados (`20/20` tests backend pasando).
 
 ## 5. Plantilla y asistente de importación (CA09-CA13, CA18, CA21-CA27)
 
-- [ ] ROJO: lectura de plantilla y Excel propio, hojas, mapeo y campos faltantes.
-- [ ] VERDE: plantilla descargable y mapeador.
-- [ ] ROJO: corregir/excluir invalida resultados anteriores.
-- [ ] ROJO: navegación de tres pasos conserva ediciones y selección.
-- [ ] VERDE: «Sube tu archivo», «Revisa tus productos» y «Confirma la importación» con Atrás/Continuar.
-- [ ] ROJO: sugerencias de columnas con ejemplos, confirmación y asignaciones incompletas.
-- [ ] VERDE: sección «Relaciona las columnas de tu archivo» para Excel propio.
-- [ ] ROJO: errores por celda, editores por tipo y «Mostrar solo errores» conservan filas de origen.
-- [ ] VERDE: tabla editable con texto, número, calendario y catálogos.
-- [ ] ROJO: corrección común solo afecta filas seleccionadas y respeta permisos.
-- [ ] VERDE: selección múltiple, revisión de cantidad/valor y aplicación de corrección común.
-- [ ] ROJO: reincorporar filas y respuestas de validación antiguas no habilitan confirmación incorrecta.
-- [ ] VERDE: excluir/reincorporar, «Validar cambios» y control de versión de datos.
-- [ ] ROJO: cambiar archivo/hoja/asignaciones advierte antes de perder correcciones.
-- [ ] VERDE: protección del trabajo al cambiar origen o asignaciones.
-- [ ] ROJO: contadores, importación parcial explícita y botón con cantidad exacta; cero válidas bloquea importar.
-- [ ] VERDE: resumen, «Importar N productos», resultados por fila y «Ver productos».
+- [x] ROJO: lectura de plantilla y Excel propio, hojas, mapeo y campos faltantes (`tests/productImport.test.ts`).
+- [x] VERDE: plantilla descargable (`buildProductsImportTemplateWorkbook`) y relación de columnas (`src/utils/productImport.ts`).
+- [x] ROJO: corregir/excluir invalida resultados anteriores.
+- [x] ROJO: navegación de tres pasos conserva ediciones y selección.
+- [x] VERDE: «Sube tu archivo», «Revisa tus productos» y «Confirma la importación» con Atrás/Continuar (`ImportProductsDialog.tsx`).
+- [x] ROJO: sugerencias de columnas con ejemplos, confirmación y asignaciones incompletas.
+- [x] VERDE: sección «Relaciona las columnas de tu archivo» para Excel propio.
+- [x] ROJO: errores por celda, editores por tipo y «Mostrar solo errores» conservan filas de origen.
+- [x] VERDE: tabla editable con texto, número, calendario y catálogos.
+- [x] ROJO: corrección común solo afecta filas seleccionadas y respeta permisos.
+- [x] VERDE: selección múltiple, revisión de cantidad/valor y aplicación de corrección común.
+- [x] ROJO: reincorporar filas y respuestas de validación antiguas no habilitan confirmación incorrecta.
+- [x] VERDE: excluir/reincorporar, «Validar cambios» y control de versión de datos.
+- [x] ROJO: cambiar archivo/hoja/asignaciones advierte antes de perder correcciones.
+- [x] VERDE: protección del trabajo al cambiar origen o asignaciones.
+- [x] ROJO: contadores, importación parcial explícita y botón con cantidad exacta; cero válidas bloquea importar.
+- [x] VERDE: resumen, «Importar N productos», resultados por fila y «Ver productos».
 
 ## 6. Verificación y entrega (CA01-CA27)
 

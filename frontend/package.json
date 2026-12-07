@@ -4,7 +4,7 @@
   "license": "Commercial",
   "private": true,
   "scripts": {
-    "test:products": "node --import tsx --test tests/productQuery.test.ts tests/productTablePreferences.test.ts tests/productFields.test.ts tests/productExport.test.ts",
+    "test:products": "node --import tsx --test tests/productQuery.test.ts tests/productTablePreferences.test.ts tests/productFields.test.ts tests/productExport.test.ts tests/productImport.test.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

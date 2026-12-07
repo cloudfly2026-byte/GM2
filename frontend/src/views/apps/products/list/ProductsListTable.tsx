@@ -40,6 +40,7 @@ import TablePaginationComponent from '@components/TablePaginationComponent'
 import type { ProductType } from '@/types/apps/productType'
 
 import ProductoForm from '@/components/dialogs/form-product'
+import ImportProductsDialog from '@/components/dialogs/import-products/ImportProductsDialog'
 import ProductColumnMenu from './ProductColumnMenu'
 import TableFilters from './TableFilters'
 import { useProductPreferences } from './useProductPreferences'
@@ -161,6 +162,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
   const [programacionModal, setProgramacionModal] = useState(false)
   const [loadFormCheck, setLoadFormCheck] = useState<any | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const router = useRouter()
 
   useEffect(() => {
@@ -283,17 +285,17 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               userMethods.isRole('BIOMEDICAL') ||
               userMethods.isRole('ADMIN') ||
               userMethods.isRole('USER')) && (
-              <Tooltip title='Editar'>
-                <IconButton
-                  onClick={() => {
-                    setActiveProduct(row.original)
-                    setLoadForm(true)
-                  }}
-                >
-                  <i className='tabler-edit text-textSecondary' />
-                </IconButton>
-              </Tooltip>
-            )}
+                <Tooltip title='Editar'>
+                  <IconButton
+                    onClick={() => {
+                      setActiveProduct(row.original)
+                      setLoadForm(true)
+                    }}
+                  >
+                    <i className='tabler-edit text-textSecondary' />
+                  </IconButton>
+                </Tooltip>
+              )}
 
             {(userMethods.isRole('SUPERADMIN') || userMethods.isRole('BIOMEDICAL') || userMethods.isRole('ADMIN')) && (
               <Tooltip title='Eliminar'>
@@ -479,17 +481,32 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               userMethods.isRole('ADMIN') ||
               userMethods.isRole('USER')) && (
               <Button
-                onClick={() => {
-                  setActiveProduct(createEmptyProduct())
-                  setLoadForm(true)
-                }}
-                variant='contained'
-                startIcon={<i className='tabler-plus' />}
+                color='secondary'
+                variant='tonal'
+                onClick={() => setImportOpen(true)}
+                startIcon={<i className='tabler-upload' />}
                 className='max-sm:is-full'
               >
-                Agregar producto
+                Importar
               </Button>
             )}
+
+            {(userMethods.isRole('SUPERADMIN') ||
+              userMethods.isRole('BIOMEDICAL') ||
+              userMethods.isRole('ADMIN') ||
+              userMethods.isRole('USER')) && (
+                <Button
+                  onClick={() => {
+                    setActiveProduct(createEmptyProduct())
+                    setLoadForm(true)
+                  }}
+                  variant='contained'
+                  startIcon={<i className='tabler-plus' />}
+                  className='max-sm:is-full'
+                >
+                  Agregar producto
+                </Button>
+              )}
           </div>
         </div>
         <div className='overflow-x-auto'>
@@ -557,6 +574,14 @@ const ProductsListTable = ({ reload, tableData }: any) => {
           }}
         />
       </Card>
+
+      {importOpen && (
+        <ImportProductsDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onImported={() => reload(true)}
+        />
+      )}
 
       {loadForm && (
         <ProductoForm
