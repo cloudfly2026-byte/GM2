@@ -4,7 +4,7 @@
   "license": "Commercial",
   "private": true,
   "scripts": {
-    "test:products": "node --import tsx --test tests/productQuery.test.ts tests/productTablePreferences.test.ts",
+    "test:products": "node --import tsx --test tests/productQuery.test.ts tests/productTablePreferences.test.ts tests/productFields.test.ts tests/productExport.test.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -55,6 +55,7 @@
     "cmdk": "1.0.0",
     "date-fns": "3.6.0",
     "emoji-mart": "5.6.0",
+    "exceljs": "^4.4.0",
     "formik": "^2.4.6",
     "html2canvas": "^1.4.1",
     "input-otp": "1.2.4",
