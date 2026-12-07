@@ -465,48 +465,53 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               className='max-sm:is-full'
             />
 
-            <Button
-              color='secondary'
-              variant='tonal'
-              disabled={exporting || table.getPrePaginationRowModel().rows.length === 0}
-              onClick={handleExportConsulta}
-              startIcon={<i className='tabler-download' />}
-              className='max-sm:is-full'
-            >
-              {exporting ? 'Exportando...' : 'Exportar'}
-            </Button>
+            <div className='flex items-center gap-2'>
+              <Tooltip title={exporting ? 'Exportando...' : 'Exportar'}>
+                <span>
+                  <Button
+                    variant='contained'
+                    disabled={exporting || table.getPrePaginationRowModel().rows.length === 0}
+                    onClick={handleExportConsulta}
+                    aria-label='Exportar'
+                    sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
+                  >
+                    <i className='tabler-download text-[20px]' />
+                  </Button>
+                </span>
+              </Tooltip>
 
-            {(userMethods.isRole('SUPERADMIN') ||
-              userMethods.isRole('BIOMEDICAL') ||
-              userMethods.isRole('ADMIN') ||
-              userMethods.isRole('USER')) && (
-                <Button
-                  color='secondary'
-                  variant='tonal'
-                  onClick={() => setImportOpen(true)}
-                  startIcon={<i className='tabler-upload' />}
-                  className='max-sm:is-full'
-                >
-                  Importar
-                </Button>
-              )}
+              {(userMethods.isRole('SUPERADMIN') ||
+                userMethods.isRole('BIOMEDICAL') ||
+                userMethods.isRole('ADMIN') ||
+                userMethods.isRole('USER')) && (
+                <>
+                  <Tooltip title='Importar'>
+                    <Button
+                      variant='contained'
+                      onClick={() => setImportOpen(true)}
+                      aria-label='Importar'
+                      sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
+                    >
+                      <i className='tabler-upload text-[20px]' />
+                    </Button>
+                  </Tooltip>
 
-            {(userMethods.isRole('SUPERADMIN') ||
-              userMethods.isRole('BIOMEDICAL') ||
-              userMethods.isRole('ADMIN') ||
-              userMethods.isRole('USER')) && (
-                <Button
-                  onClick={() => {
-                    setActiveProduct(createEmptyProduct())
-                    setLoadForm(true)
-                  }}
-                  variant='contained'
-                  startIcon={<i className='tabler-plus' />}
-                  className='max-sm:is-full'
-                >
-                  Agregar producto
-                </Button>
+                  <Tooltip title='Agregar producto'>
+                    <Button
+                      variant='contained'
+                      onClick={() => {
+                        setActiveProduct(createEmptyProduct())
+                        setLoadForm(true)
+                      }}
+                      aria-label='Agregar producto'
+                      sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
+                    >
+                      <i className='tabler-plus text-[20px]' />
+                    </Button>
+                  </Tooltip>
+                </>
               )}
+            </div>
           </div>
         </div>
         <div className='overflow-x-auto'>
