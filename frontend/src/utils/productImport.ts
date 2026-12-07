@@ -104,15 +104,14 @@ export type ParsedExcelWorkbook = {
 }
 
 export type ImportTemplateOptions = {
-  includeCustomer?: boolean
   typeDevices?: { id: number | string; typeDevice: string }[]
-  customers?: { id: number | string; name: string }[]
 }
 
 export async function buildProductsImportTemplateWorkbook(
   options: ImportTemplateOptions = {}
 ): Promise<ArrayBuffer> {
-  const fields = IMPORT_FIELDS.filter(f => (options.includeCustomer ? true : f.key !== 'customer'))
+  // La columna Cliente no va en la plantilla porque el cliente destino se selecciona en el importador
+  const fields = IMPORT_FIELDS.filter(f => f.key !== 'customer')
 
   const wb = new ExcelJS.Workbook()
   wb.creator = 'GM2 Equibiomedic'
@@ -153,8 +152,7 @@ export async function buildProductsImportTemplateWorkbook(
     warrantyEndDate: '2027-03-15',
     manual: 'Digital',
     periodicity: '6 Meses',
-    datosMetrologicos: 'Calibración anual',
-    customer: options.customers?.[0]?.name || ''
+    datosMetrologicos: 'Calibración anual'
   }
 
   const sampleRow = sheet.addRow(exampleValues)
@@ -170,8 +168,7 @@ export async function buildProductsImportTemplateWorkbook(
     { header: 'Tipo de dispositivo', key: 'typeDevice', width: 32 },
     { header: 'Clasificación', key: 'classification', width: 18 },
     { header: 'Estado', key: 'status', width: 16 },
-    { header: 'Periodicidad', key: 'periodicity', width: 16 },
-    { header: 'Cliente', key: 'customer', width: 32 }
+    { header: 'Periodicidad', key: 'periodicity', width: 16 }
   ]
   catalogs.getRow(1).font = { bold: true }
 
@@ -182,17 +179,12 @@ export async function buildProductsImportTemplateWorkbook(
   const classificationNames = productClassifications.map(c => c.name)
   const statusNames = productStatuses.map(s => s.name)
   const periodicityNames = productPeriodicities.map(p => p.name)
-  const customerNames =
-    options.customers && options.customers.length > 0
-      ? options.customers.map(c => String(c.name).trim()).filter(Boolean)
-      : []
 
   const maxCatalogRows = Math.max(
     typeDeviceNames.length,
     classificationNames.length,
     statusNames.length,
-    periodicityNames.length,
-    customerNames.length
+    periodicityNames.length
   )
 
   for (let i = 0; i < maxCatalogRows; i++) {
@@ -200,8 +192,7 @@ export async function buildProductsImportTemplateWorkbook(
       typeDevice: typeDeviceNames[i] ?? '',
       classification: classificationNames[i] ?? '',
       status: statusNames[i] ?? '',
-      periodicity: periodicityNames[i] ?? '',
-      customer: customerNames[i] ?? ''
+      periodicity: periodicityNames[i] ?? ''
     })
   }
 
@@ -213,8 +204,6 @@ export async function buildProductsImportTemplateWorkbook(
   if (statusNames.length > 0) validationFormulaByKey.status = `=Catalogos!$C$2:$C$${statusNames.length + 1}`
   if (periodicityNames.length > 0)
     validationFormulaByKey.periodicity = `=Catalogos!$D$2:$D$${periodicityNames.length + 1}`
-  if (options.includeCustomer && customerNames.length > 0)
-    validationFormulaByKey.customer = `=Catalogos!$E$2:$E$${customerNames.length + 1}`
 
   fields.forEach((field, idx) => {
     const formula = validationFormulaByKey[field.key]
@@ -253,18 +242,13 @@ export async function buildProductsImportTemplateWorkbook(
         options.typeDevices && options.typeDevices.length > 0
           ? options.typeDevices.map(t => t.typeDevice).slice(0, 15).join(', ')
           : 'Nombre o ID del tipo de dispositivo en GM2'
-    } else if (field.key === 'customer') {
-      format =
-        options.customers && options.customers.length > 0
-          ? options.customers.map(c => c.name).slice(0, 15).join(', ')
-          : 'Nombre o ID del cliente en GM2'
     } else if (field.forceText) {
       format = 'Texto (conserva ceros iniciales; si no tiene, escriba NO APLICA)'
     }
 
     guide.addRow({
       field: field.label,
-      required: field.required || (field.key === 'customer' && options.includeCustomer) ? 'Sí' : 'Opcional',
+      required: field.required ? 'Sí' : 'Opcional',
       format
     })
   })

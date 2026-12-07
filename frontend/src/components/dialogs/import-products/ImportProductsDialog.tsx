@@ -579,9 +579,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                   startIcon={<i className='tabler-download' />}
                   onClick={() =>
                     downloadProductsImportTemplate({
-                      includeCustomer: canChooseCustomer,
-                      typeDevices,
-                      customers
+                      typeDevices
                     })
                   }
                 >
