@@ -100,7 +100,6 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
   // Catálogos del backend
   const [typeDevices, setTypeDevices] = useState<{ id: number; typeDevice: string }[]>([])
   const [customers, setCustomers] = useState<{ id: number; name: string }[]>([])
-  const [defaultCustomerId, setDefaultCustomerId] = useState<string>('')
   const [idempotencyKey, setIdempotencyKey] = useState<string>(makeIdempotencyKey)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -110,9 +109,17 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     const user = userMethods.getUserLogin()
     return user?.customer?.id ? String(user.customer.id) : ''
   }, [])
+  const ownCustomerName = useMemo(() => {
+    const user = userMethods.getUserLogin()
+    return user?.customer?.name ? String(user.customer.name) : ''
+  }, [])
+  const [defaultCustomerId, setDefaultCustomerId] = useState<string>(ownCustomerId)
 
   useEffect(() => {
     if (!open) return
+    if (ownCustomerId) {
+      setDefaultCustomerId(prev => prev || ownCustomerId)
+    }
     let active = true
     Promise.all([
       axiosInstance.get(`${API_BASE_URL}/type-device`).catch(() => ({ data: [] })),
@@ -120,12 +127,19 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     ]).then(([tdRes, custRes]) => {
       if (!active) return
       if (Array.isArray(tdRes.data)) setTypeDevices(tdRes.data)
-      if (Array.isArray(custRes.data)) setCustomers(custRes.data)
+      if (Array.isArray(custRes.data)) {
+        setCustomers(custRes.data)
+        setDefaultCustomerId(prev => {
+          if (prev && custRes.data.some((c: any) => String(c.id) === String(prev))) return prev
+          if (ownCustomerId && custRes.data.some((c: any) => String(c.id) === String(ownCustomerId))) return ownCustomerId
+          return custRes.data[0]?.id ? String(custRes.data[0].id) : ''
+        })
+      }
     })
     return () => {
       active = false
     }
-  }, [open])
+  }, [open, ownCustomerId])
 
   const selectedSheet = useMemo(
     () => workbook?.sheets.find(s => s.name === selectedSheetName) ?? null,
@@ -341,6 +355,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     setShowAllFields(false)
     setBulkField('')
     setBulkValue('')
+    setDefaultCustomerId(ownCustomerId)
     if (refreshProducts) onImported()
     onClose()
   }
@@ -577,22 +592,32 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                   Descargar plantilla
                 </Button>
 
-                {canChooseCustomer && (
+                {canChooseCustomer ? (
                   <TextField
                     select
+                    required
                     size='small'
-                    label='Cliente destino para este archivo'
+                    label='Cliente destino para este archivo *'
                     value={defaultCustomerId}
+                    error={!defaultCustomerId}
+                    helperText={!defaultCustomerId ? 'Selecciona un cliente destino' : undefined}
                     onChange={e => setDefaultCustomerId(e.target.value)}
                     sx={{ minWidth: 280 }}
                   >
-                    <MenuItem value=''>Usar columna Cliente del archivo</MenuItem>
                     {customers.map(c => (
                       <MenuItem key={c.id} value={String(c.id)}>
                         {c.name}
                       </MenuItem>
                     ))}
                   </TextField>
+                ) : (
+                  <TextField
+                    size='small'
+                    disabled
+                    label='Cliente destino'
+                    value={ownCustomerName || customers.find(c => String(c.id) === ownCustomerId)?.name || 'Mi empresa'}
+                    sx={{ minWidth: 280 }}
+                  />
                 )}
               </Box>
 
@@ -1116,7 +1141,11 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                 </Button>
               )}
               {step === 0 && (
-                <Button variant='contained' disabled={!selectedSheet} onClick={handleGoToStep2}>
+                <Button
+                  variant='contained'
+                  disabled={!selectedSheet || !(canChooseCustomer ? defaultCustomerId : ownCustomerId)}
+                  onClick={handleGoToStep2}
+                >
                   Continuar
                 </Button>
               )}
