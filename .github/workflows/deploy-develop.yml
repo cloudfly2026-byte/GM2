@@ -106,60 +106,8 @@ jobs:
           port: 5434
           script: |
             set -e
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S mkdir -p /gm2dev
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S chown server /gm2dev
-            sudo -n python3 - <<'PY'
-            import subprocess, json, pathlib, shutil, hashlib
-            def docker(*args):
-                return subprocess.check_output(['docker', *args], text=True).strip()
-            ids = docker('ps', '-aq', '--filter', 'label=com.docker.compose.service=backend-spring_develop').split()
-            if len(ids) != 1:
-                raise SystemExit('Se requiere exactamente un contenedor backend de desarrollo para localizar sus archivos; no se modifico el origen.')
-            dev = json.loads(docker('inspect', ids[0]))[0]
-            all_ids = docker('ps', '-aq').split()
-            other = json.loads(docker('inspect', *all_ids)) if all_ids else []
-            protected = [pathlib.Path(m['Source']).resolve() for item in other if item['Id'] != dev['Id'] for m in item.get('Mounts', []) if m.get('Source')]
-            mappings = []
-            for folder in ['documents', 'firma_soporte', 'firmas', 'images', 'uploads']:
-                mounts = [m for m in dev.get('Mounts', []) if m['Destination'] == '/app/' + folder]
-                if len(mounts) != 1:
-                    raise SystemExit('No se identifico un montaje unico para ' + folder)
-                src = pathlib.Path(mounts[0]['Source']).resolve()
-                dst = pathlib.Path('/gm2dev/media') / folder
-                if src == dst.resolve():
-                    raise SystemExit('El contenedor ya apunta al destino nuevo; se requiere localizar el origen anterior.')
-                if any(src == p or src in p.parents or p in src.parents for p in protected):
-                    raise SystemExit('Origen compartido con otro contenedor; se detuvo la copia: ' + str(src))
-                if not src.is_dir():
-                    raise SystemExit('Directorio origen no disponible: ' + str(src))
-                mappings.append((src, dst))
-            def digest(path):
-                h=hashlib.sha256()
-                with path.open('rb') as f:
-                    for block in iter(lambda:f.read(1024*1024), b''): h.update(block)
-                return h.hexdigest()
-            for src,dst in mappings:
-                files=list(src.rglob('*'))
-                if any(p.is_symlink() for p in files):
-                    raise SystemExit('Origen contiene enlaces simbolicos; se requiere revision: ' + str(src))
-                for f in files:
-                    target=dst/f.relative_to(src)
-                    if f.is_file() and target.exists() and (not target.is_file() or digest(f)!=digest(target)):
-                        raise SystemExit('Conflicto en destino; no se sobrescribe: ' + str(target))
-            for src,dst in mappings:
-                count=0
-                dst.mkdir(parents=True,exist_ok=True)
-                for f in src.rglob('*'):
-                    target=dst/f.relative_to(src)
-                    if f.is_dir(): target.mkdir(parents=True,exist_ok=True)
-                    elif f.is_file():
-                        target.parent.mkdir(parents=True,exist_ok=True)
-                        if not target.exists(): shutil.copy2(f,target)
-                        if digest(f)!=digest(target): raise SystemExit('Fallo de verificacion: '+str(target))
-                        count+=1
-                print('Copia verificada:',src,'->',dst,'archivos:',count)
-            print('Archivos originales conservados. Copia finalizada.')
-            PY
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S mkdir -p /gm2dev/media/documents /gm2dev/media/firma_soporte /gm2dev/media/firmas /gm2dev/media/images /gm2dev/media/uploads
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S chown -R server /gm2dev
 
       - name: Copy docker-compose files to VPS
         uses: appleboy/scp-action@v0.1.7
