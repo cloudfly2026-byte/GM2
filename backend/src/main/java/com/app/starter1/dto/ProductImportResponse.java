@@ -18,9 +18,12 @@ public class ProductImportResponse {
     private boolean replayed;
     private int totalRows;
     private int validCount;
+    private int updateCount;
+    private int unchangedCount;
     private int errorCount;
     private int excludedCount;
     private int createdCount;
+    private int updatedCount;
     private int failedCount;
     @Builder.Default
     private List<ProductImportRowResult> rows = new ArrayList<>();

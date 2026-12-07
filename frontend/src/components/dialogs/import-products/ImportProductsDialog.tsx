@@ -14,8 +14,8 @@ import {
   DialogTitle,
   Divider,
   FormControlLabel,
-  Grid,
   MenuItem,
+  Paper,
   Step,
   StepLabel,
   Stepper,
@@ -83,6 +83,8 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
   const [committing, setCommitting] = useState(false)
   const [commitResult, setCommitResult] = useState<BackendImportResponse | null>(null)
   const [onlyErrors, setOnlyErrors] = useState(false)
+  const [showAllFields, setShowAllFields] = useState(false)
+  const [editingCell, setEditingCell] = useState<{ rowNumber: number; fieldKey: string } | null>(null)
   const [selectedRows, setSelectedRows] = useState<number[]>([])
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
@@ -135,10 +137,47 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     [canChooseCustomer]
   )
 
-  const mappingCheck = useMemo(
-    () => validateColumnMappings(mappings, { requireCustomer: false }),
-    [mappings]
-  )
+  // Mapa inverso: columna de Excel -> campo GM2 asignado (para la tabla limpia de relación)
+  const fieldByExcelHeader = useMemo(() => {
+    const map: Record<string, string> = {}
+    Object.entries(mappings).forEach(([fieldKey, excelHeader]) => {
+      if (excelHeader) map[excelHeader] = fieldKey
+    })
+    return map
+  }, [mappings])
+
+  const handleAssignExcelHeader = (excelHeader: string, newFieldKey: string) => {
+    setMappings(prev => {
+      const next = { ...prev }
+      // Quitar cualquier asignación previa de esta columna Excel
+      Object.keys(next).forEach(k => {
+        if (next[k] === excelHeader) delete next[k]
+      })
+      if (newFieldKey) {
+        next[newFieldKey] = excelHeader
+      }
+      return next
+    })
+  }
+
+  const mappingCheck = useMemo(() => validateColumnMappings(mappings, { requireCustomer: false }), [mappings])
+
+  // En la tabla de revisión mostramos solo columnas relevantes (las del Excel + cliente si aplica + campos con error) salvo que activen "Ver todos los campos"
+  const displayedFields = useMemo(() => {
+    if (showAllFields) return editableFields
+    const activeKeys = new Set<string>(['productName'])
+    Object.entries(mappings).forEach(([k, v]) => {
+      if (v) activeKeys.add(k)
+    })
+    if (canChooseCustomer) activeKeys.add('customer')
+    if (session) {
+      session.rows.forEach(r => {
+        Object.keys(r.errors || {}).forEach(k => activeKeys.add(k))
+        Object.keys(r.changes || {}).forEach(k => activeKeys.add(k))
+      })
+    }
+    return editableFields.filter(f => activeKeys.has(f.key))
+  }, [showAllFields, editableFields, mappings, canChooseCustomer, session])
 
   const summary = useMemo(
     () =>
@@ -147,6 +186,8 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
         : {
             totalRows: 0,
             readyCount: 0,
+            updateCount: 0,
+            unchangedCount: 0,
             errorCount: 0,
             excludedCount: 0,
             pendingCount: 0,
@@ -175,6 +216,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     setShowColumnRelation(!official)
     setCommitResult(null)
     setSelectedRows([])
+    setEditingCell(null)
     setPage(0)
 
     const effectiveCustomer = canChooseCustomer ? defaultCustomerId : ownCustomerId
@@ -240,6 +282,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
       const nextSession = createImportSession(mapped)
       setSession(nextSession)
       setSelectedRows([])
+      setEditingCell(null)
       setShowColumnRelation(false)
       setPage(0)
       runServerValidation(nextSession)
@@ -293,7 +336,9 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     setCommitResult(null)
     setFileError(null)
     setSelectedRows([])
+    setEditingCell(null)
     setOnlyErrors(false)
+    setShowAllFields(false)
     setBulkField('')
     setBulkValue('')
     if (refreshProducts) onImported()
@@ -320,59 +365,148 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     return null
   }
 
-  const renderCellEditor = (row: ImportEditableRow, fieldKey: string) => {
+  const formatCellDisplay = (fieldKey: string, val: string) => {
+    if (!val) return '—'
+    if (fieldKey === 'customer') {
+      return customers.find(c => String(c.id) === String(val))?.name ?? val
+    }
+    return val
+  }
+
+  const renderCell = (row: ImportEditableRow, fieldKey: string) => {
     const field = editableFields.find(f => f.key === fieldKey)
     if (!field) return null
     const errorMsg = row.errors[fieldKey]
-    const options = renderCatalogOptions(fieldKey)
+    const change = row.changes?.[fieldKey]
     const val = row.data[fieldKey] ?? ''
+    const isEditing = editingCell?.rowNumber === row.rowNumber && editingCell?.fieldKey === fieldKey
+    const options = renderCatalogOptions(fieldKey)
 
-    if (options) {
+    if (isEditing && !row.excluded) {
+      if (options) {
+        return (
+          <TextField
+            select
+            autoFocus
+            size='small'
+            fullWidth
+            value={val}
+            error={Boolean(errorMsg)}
+            helperText={errorMsg}
+            onBlur={() => setEditingCell(null)}
+            onChange={e => {
+              setSession(curr => (curr ? updateSessionCell(curr, row.rowNumber, fieldKey, e.target.value) : curr))
+              setEditingCell(null)
+            }}
+            sx={{ minWidth: 165 }}
+          >
+            <MenuItem value=''>Seleccionar...</MenuItem>
+            {val && !options.some(o => o.value === val) && <MenuItem value={val}>{val}</MenuItem>}
+            {options.map(opt => (
+              <MenuItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        )
+      }
+
       return (
         <TextField
-          select
+          autoFocus
           size='small'
           fullWidth
-          disabled={row.excluded}
+          type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+          InputLabelProps={field.type === 'date' ? { shrink: true } : undefined}
           value={val}
           error={Boolean(errorMsg)}
           helperText={errorMsg}
-          onChange={e => setSession(curr => (curr ? updateSessionCell(curr, row.rowNumber, fieldKey, e.target.value) : curr))}
-          sx={{ minWidth: 165 }}
-        >
-          <MenuItem value=''>Seleccionar...</MenuItem>
-          {val && !options.some(o => o.value === val) && (
-            <MenuItem value={val}>{val}</MenuItem>
-          )}
-          {options.map(opt => (
-            <MenuItem key={opt.value} value={opt.value}>
-              {opt.label}
-            </MenuItem>
-          ))}
-        </TextField>
+          onBlur={() => setEditingCell(null)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === 'Escape') setEditingCell(null)
+          }}
+          onChange={e =>
+            setSession(curr => (curr ? updateSessionCell(curr, row.rowNumber, fieldKey, e.target.value) : curr))
+          }
+          sx={{ minWidth: field.type === 'date' ? 155 : 145 }}
+        />
       )
     }
 
     return (
-      <TextField
-        size='small'
-        fullWidth
-        disabled={row.excluded}
-        type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
-        InputLabelProps={field.type === 'date' ? { shrink: true } : undefined}
-        value={val}
-        error={Boolean(errorMsg)}
-        helperText={errorMsg}
-        onChange={e => setSession(curr => (curr ? updateSessionCell(curr, row.rowNumber, fieldKey, e.target.value) : curr))}
-        sx={{ minWidth: field.type === 'date' ? 155 : 145 }}
-      />
+      <Box
+        onClick={() => !row.excluded && setEditingCell({ rowNumber: row.rowNumber, fieldKey })}
+        sx={{
+          cursor: row.excluded ? 'default' : 'pointer',
+          px: 1,
+          py: 0.5,
+          borderRadius: 1,
+          minWidth: 110,
+          border: '1px solid',
+          borderColor: errorMsg ? 'error.main' : change ? 'info.main' : 'transparent',
+          bgcolor: errorMsg ? 'rgba(234, 84, 85, 0.08)' : change ? 'rgba(0, 207, 232, 0.08)' : 'transparent',
+          '&:hover': row.excluded ? undefined : { bgcolor: 'action.hover' }
+        }}
+      >
+        <Typography variant='body2' noWrap sx={{ maxWidth: 220 }}>
+          {formatCellDisplay(fieldKey, val)}
+        </Typography>
+        {change && !errorMsg && (
+          <Typography variant='caption' color='info.main' sx={{ display: 'block', lineHeight: 1.2 }}>
+            Antes: {change.before || 'vacío'}
+          </Typography>
+        )}
+        {errorMsg && (
+          <Typography variant='caption' color='error.main' sx={{ display: 'block', lineHeight: 1.2 }}>
+            {errorMsg}
+          </Typography>
+        )}
+      </Box>
     )
+  }
+
+  const getConfirmButtonLabel = () => {
+    if (committing) return 'Procesando...'
+    if (summary.readyCount > 0 && summary.updateCount > 0) {
+      return `Importar ${summary.readyCount} nuevos y actualizar ${summary.updateCount}`
+    }
+    if (summary.updateCount > 0) {
+      return `Actualizar ${summary.updateCount} productos`
+    }
+    return `Importar ${summary.readyCount} productos`
+  }
+
+  const getRowStatusChip = (row: ImportEditableRow) => {
+    if (row.excluded) return <Chip size='small' label='Excluido' color='default' variant='tonal' />
+    if (row.status === 'VALID' || row.status === 'CREATED')
+      return <Chip size='small' label='Nuevo' color='success' variant='tonal' />
+    if (row.status === 'UPDATE' || row.status === 'UPDATED') {
+      const n = Object.keys(row.changes || {}).length
+      return (
+        <Tooltip
+          title={Object.entries(row.changes || {})
+            .map(([k, c]) => `${IMPORT_FIELDS.find(f => f.key === k)?.label ?? k}: "${c.before || 'vacío'}" → "${c.after}"`)
+            .join(' | ')}
+        >
+          <Chip size='small' label={`Actualizar (${n})`} color='info' variant='tonal' />
+        </Tooltip>
+      )
+    }
+    if (row.status === 'UNCHANGED') return <Chip size='small' label='Sin cambios' color='default' variant='outlined' />
+    if (row.status === 'ERROR' || row.status === 'FAILED')
+      return <Chip size='small' label='Con errores' color='error' variant='tonal' />
+    return <Chip size='small' label='Sin validar' color='warning' variant='tonal' />
   }
 
   return (
     <>
       <Dialog open={open} onClose={() => handleResetAndClose(Boolean(commitResult))} fullWidth maxWidth='xl'>
-        <DialogTitle>Importar productos desde Excel</DialogTitle>
+        <DialogTitle sx={{ pb: 2 }}>
+          <Typography variant='h5' component='span' fontWeight={600}>
+            Importar productos desde Excel
+          </Typography>
+        </DialogTitle>
+
         <DialogContent dividers>
           <Stepper activeStep={step} sx={{ mb: 4 }}>
             {STEPS.map(label => (
@@ -398,7 +532,9 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                   borderRadius: 2,
                   p: 5,
                   textAlign: 'center',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  transition: 'border-color 0.2s',
+                  '&:hover': { borderColor: 'primary.main' }
                 }}
                 onDragOver={e => e.preventDefault()}
                 onDrop={e => {
@@ -419,10 +555,10 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                     guardManualEdits(() => handleFileSelected(picked))
                   }}
                 />
-                <i className='tabler-file-spreadsheet text-4xl mb-2' />
+                <i className='tabler-file-spreadsheet text-5xl mb-2' />
                 <Typography variant='h6'>Arrastra tu archivo Excel (.xlsx) aquí o haz clic para seleccionarlo</Typography>
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>
-                  Máximo 10 MB · Hasta 1.000 filas · Hasta 10 hojas · Fechas YYYY-MM-DD o DD/MM/YYYY
+                  Soporta plantilla oficial o cualquier Excel propio · Detecta productos nuevos y actualizaciones · Máx. 10 MB / 1.000 filas
                 </Typography>
               </Box>
 
@@ -445,10 +581,10 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                   <TextField
                     select
                     size='small'
-                    label='Cliente por defecto (opcional)'
+                    label='Cliente destino para este archivo'
                     value={defaultCustomerId}
                     onChange={e => setDefaultCustomerId(e.target.value)}
-                    sx={{ minWidth: 260 }}
+                    sx={{ minWidth: 280 }}
                   >
                     <MenuItem value=''>Usar columna Cliente del archivo</MenuItem>
                     {customers.map(c => (
@@ -461,35 +597,44 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
               </Box>
 
               {workbook && selectedSheet && (
-                <Alert severity='info'>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                    <Typography variant='body2'>
-                      <strong>Archivo:</strong> {workbook.fileName} · <strong>Hoja:</strong> {selectedSheet.name} ·{' '}
-                      <strong>Filas detectadas:</strong> {selectedSheet.rows.length}{' '}
-                      {isOfficial ? '(Plantilla oficial reconocida automáticamente)' : '(Excel personalizado)'}
+                <Paper variant='outlined' sx={{ p: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                  <Box>
+                    <Typography variant='subtitle1' fontWeight={600}>
+                      {workbook.fileName}
                     </Typography>
+                    <Typography variant='body2' color='text.secondary'>
+                      Hoja: <strong>{selectedSheet.name}</strong> · {selectedSheet.headers.length} columnas ·{' '}
+                      {selectedSheet.rows.length} productos detectados
+                    </Typography>
+                  </Box>
 
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <Chip
+                      label={isOfficial ? 'Plantilla oficial' : 'Excel personalizado'}
+                      color={isOfficial ? 'success' : 'info'}
+                      variant='tonal'
+                    />
                     {workbook.sheets.length > 1 && (
                       <TextField
                         select
                         size='small'
-                        label='Selecciona la hoja a importar'
+                        label='Hoja'
                         value={selectedSheetName}
                         onChange={e => {
                           const nextName = e.target.value
                           guardManualEdits(() => loadSheetIntoState(workbook, nextName))
                         }}
-                        sx={{ maxWidth: 320 }}
+                        sx={{ minWidth: 200 }}
                       >
                         {workbook.sheets.map(s => (
                           <MenuItem key={s.name} value={s.name}>
-                            {s.name} ({s.rows.length} filas)
+                            {s.name} ({s.rows.length})
                           </MenuItem>
                         ))}
                       </TextField>
                     )}
                   </Box>
-                </Alert>
+                </Paper>
               )}
             </Box>
           )}
@@ -497,203 +642,266 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
           {/* PASO 2: Revisa tus productos */}
           {step === 1 && session && selectedSheet && (
             <Box sx={{ display: 'grid', gap: 3 }}>
-              {/* Sección: Relaciona las columnas de tu archivo (CA22) */}
+              {/* Sección compacta y limpia: Relaciona las columnas de tu archivo */}
               {showColumnRelation ? (
-                <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 3 }}>
-                  <Typography variant='h6' sx={{ mb: 1 }}>
-                    Relaciona las columnas de tu archivo
-                  </Typography>
-                  <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
-                    Confirma o cambia a qué columna de tu Excel corresponde cada campo de GM2. Las columnas no asignadas se ignoran.
-                  </Typography>
+                <Paper variant='outlined' sx={{ p: 3 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>
+                    <Box>
+                      <Typography variant='h6'>Relaciona las columnas de tu archivo</Typography>
+                      <Typography variant='body2' color='text.secondary'>
+                        Encontramos {selectedSheet.headers.length} columnas en tu Excel. Confirma a qué campo de GM2 corresponde cada una.
+                      </Typography>
+                    </Box>
+
+                    {canChooseCustomer && (
+                      <TextField
+                        select
+                        size='small'
+                        label='Cliente destino'
+                        value={defaultCustomerId}
+                        onChange={e => setDefaultCustomerId(e.target.value)}
+                        sx={{ minWidth: 250 }}
+                      >
+                        <MenuItem value=''>Definir por fila / columna</MenuItem>
+                        {customers.map(c => (
+                          <MenuItem key={c.id} value={String(c.id)}>
+                            {c.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    )}
+                  </Box>
 
                   {!mappingCheck.valid && (
                     <Alert severity='warning' sx={{ mb: 2 }}>
                       {mappingCheck.missingRequired.length > 0 && (
                         <div>
-                          Campos obligatorios sin asignar:{' '}
+                          Asigna al menos el campo obligatorio:{' '}
                           <strong>{mappingCheck.missingRequired.map(f => f.label).join(', ')}</strong>
                         </div>
                       )}
                       {mappingCheck.duplicateExcelColumns.length > 0 && (
                         <div>
-                          Columnas del archivo asignadas más de una vez:{' '}
+                          Columnas asignadas más de una vez:{' '}
                           <strong>{mappingCheck.duplicateExcelColumns.join(', ')}</strong>
                         </div>
                       )}
                     </Alert>
                   )}
 
-                  <Grid container spacing={2}>
-                    {editableFields.map(field => {
-                      const assigned = mappings[field.key] || ''
-                      const sampleValues = assigned ? selectedSheet.samples[assigned] || [] : []
-                      return (
-                        <Grid item xs={12} sm={6} md={4} key={field.key}>
-                          <TextField
-                            select
-                            size='small'
-                            fullWidth
-                            label={`${field.label}${field.required ? ' *' : ''}`}
-                            value={assigned}
-                            onChange={e => setMappings(prev => ({ ...prev, [field.key]: e.target.value }))}
-                            helperText={sampleValues.length > 0 ? `Ej: ${sampleValues.join(' · ')}` : 'Ignorar columna'}
-                          >
-                            <MenuItem value=''>— Ignorar —</MenuItem>
-                            {selectedSheet.headers.map(h => (
-                              <MenuItem key={h} value={h}>
-                                {h}
-                              </MenuItem>
-                            ))}
-                          </TextField>
-                        </Grid>
-                      )
-                    })}
-                  </Grid>
+                  <TableContainer sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                    <Table size='small'>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600 }}>Columna en tu Excel</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>Ejemplos detectados</TableCell>
+                          <TableCell sx={{ fontWeight: 600, width: 280 }}>Campo en GM2</TableCell>
+                          <TableCell sx={{ fontWeight: 600, width: 130 }}>Estado</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {selectedSheet.headers.map(excelHeader => {
+                          const assignedField = fieldByExcelHeader[excelHeader] || ''
+                          const sampleText = (selectedSheet.samples[excelHeader] || []).join(' · ')
+                          return (
+                            <TableRow key={excelHeader} hover>
+                              <TableCell>
+                                <Typography variant='body2' fontWeight={600}>
+                                  {excelHeader}
+                                </Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant='body2' color='text.secondary' noWrap sx={{ maxWidth: 360 }}>
+                                  {sampleText || 'Sin datos de ejemplo'}
+                                </Typography>
+                              </TableCell>
+                              <TableCell>
+                                <TextField
+                                  select
+                                  size='small'
+                                  fullWidth
+                                  value={assignedField}
+                                  onChange={e => handleAssignExcelHeader(excelHeader, e.target.value)}
+                                >
+                                  <MenuItem value=''>— Ignorar esta columna —</MenuItem>
+                                  {editableFields.map(f => (
+                                    <MenuItem key={f.key} value={f.key}>
+                                      {f.label}
+                                      {f.required ? ' *' : ''}
+                                    </MenuItem>
+                                  ))}
+                                </TextField>
+                              </TableCell>
+                              <TableCell>
+                                <Chip
+                                  size='small'
+                                  label={assignedField ? 'Relacionada' : 'Ignorada'}
+                                  color={assignedField ? 'success' : 'default'}
+                                  variant='tonal'
+                                />
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
 
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 3 }}>
                     <Button variant='contained' disabled={!mappingCheck.valid} onClick={handleApplyMappings}>
                       Aplicar columnas y validar
                     </Button>
                   </Box>
-                </Box>
+                </Paper>
               ) : (
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <Chip label={`Listos: ${summary.readyCount}`} color='success' variant='tonal' />
-                    <Chip label={`Con errores: ${summary.errorCount}`} color='error' variant='tonal' />
-                    <Chip label={`Excluidos: ${summary.excludedCount}`} color='default' variant='tonal' />
-                    {summary.needsValidation && (
-                      <Chip label='Cambios pendientes por validar' color='warning' variant='tonal' />
-                    )}
+                <>
+                  {/* Barra de contadores y controles */}
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Chip label={`Nuevos: ${summary.readyCount}`} color='success' variant='tonal' />
+                      <Chip label={`Actualizar: ${summary.updateCount}`} color='info' variant='tonal' />
+                      <Chip label={`Sin cambios: ${summary.unchangedCount}`} color='default' variant='outlined' />
+                      <Chip label={`Con errores: ${summary.errorCount}`} color='error' variant='tonal' />
+                      {summary.excludedCount > 0 && (
+                        <Chip label={`Excluidos: ${summary.excludedCount}`} color='default' variant='tonal' />
+                      )}
+                      {summary.needsValidation && (
+                        <Chip label='Pendiente por validar' color='warning' variant='tonal' />
+                      )}
+                    </Box>
+
+                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            size='small'
+                            checked={onlyErrors}
+                            onChange={(_, checked) => {
+                              setOnlyErrors(checked)
+                              setPage(0)
+                            }}
+                          />
+                        }
+                        label='Solo errores'
+                      />
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            size='small'
+                            checked={showAllFields}
+                            onChange={(_, checked) => setShowAllFields(checked)}
+                          />
+                        }
+                        label='Todos los campos'
+                      />
+                      <Button size='small' variant='outlined' onClick={() => setShowColumnRelation(true)}>
+                        Relacionar columnas
+                      </Button>
+                      <Button
+                        size='small'
+                        variant='text'
+                        onClick={() =>
+                          setSelectedRows(prev =>
+                            prev.length === visibleRows.length ? [] : visibleRows.map(r => r.rowNumber)
+                          )
+                        }
+                      >
+                        {selectedRows.length === visibleRows.length && visibleRows.length > 0
+                          ? 'Quitar selección'
+                          : `Seleccionar todas (${visibleRows.length})`}
+                      </Button>
+                      <Button
+                        variant='contained'
+                        disabled={validating}
+                        onClick={() => runServerValidation()}
+                        startIcon={validating ? <CircularProgress size={16} /> : <i className='tabler-check' />}
+                      >
+                        {validating ? 'Validando...' : 'Validar cambios'}
+                      </Button>
+                    </Box>
                   </Box>
 
-                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <FormControlLabel
-                      control={
-                        <Switch
-                          checked={onlyErrors}
-                          onChange={(_, checked) => {
-                            setOnlyErrors(checked)
-                            setPage(0)
-                          }}
-                        />
-                      }
-                      label='Mostrar solo errores'
-                    />
-                    <Button size='small' variant='outlined' onClick={() => setShowColumnRelation(true)}>
-                      Relacionar columnas
-                    </Button>
-                    <Button
-                      size='small'
-                      variant='text'
-                      onClick={() =>
-                        setSelectedRows(prev =>
-                          prev.length === visibleRows.length ? [] : visibleRows.map(r => r.rowNumber)
-                        )
-                      }
+                  {/* Barra de corrección común (CA24) */}
+                  {selectedRows.length > 0 && (
+                    <Paper
+                      variant='outlined'
+                      sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}
                     >
-                      {selectedRows.length === visibleRows.length && visibleRows.length > 0
-                        ? 'Quitar selección'
-                        : `Seleccionar todas (${visibleRows.length})`}
-                    </Button>
-                    <Button
-                      variant='contained'
-                      disabled={validating}
-                      onClick={() => runServerValidation()}
-                      startIcon={validating ? <CircularProgress size={16} /> : <i className='tabler-check' />}
-                    >
-                      {validating ? 'Validando...' : 'Validar cambios'}
-                    </Button>
-                  </Box>
-                </Box>
-              )}
-
-              {/* Barra de corrección común (CA24) */}
-              {!showColumnRelation && selectedRows.length > 0 && (
-                <Box
-                  sx={{
-                    p: 2,
-                    borderRadius: 1,
-                    bgcolor: 'action.hover',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 2,
-                    flexWrap: 'wrap'
-                  }}
-                >
-                  <Typography variant='body2' fontWeight={600}>
-                    {selectedRows.length} fila(s) seleccionada(s) — Corrección común:
-                  </Typography>
-                  <TextField
-                    select
-                    size='small'
-                    label='Campo'
-                    value={bulkField}
-                    onChange={e => {
-                      setBulkField(e.target.value)
-                      setBulkValue('')
-                    }}
-                    sx={{ minWidth: 190 }}
-                  >
-                    {editableFields.map(f => (
-                      <MenuItem key={f.key} value={f.key}>
-                        {f.label}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-
-                  {bulkField &&
-                    (renderCatalogOptions(bulkField) ? (
+                      <Typography variant='body2' fontWeight={600}>
+                        {selectedRows.length} fila(s) seleccionada(s) — Aplicar valor común:
+                      </Typography>
                       <TextField
                         select
                         size='small'
-                        label='Nuevo valor'
-                        value={bulkValue}
-                        onChange={e => setBulkValue(e.target.value)}
-                        sx={{ minWidth: 200 }}
+                        label='Campo'
+                        value={bulkField}
+                        onChange={e => {
+                          setBulkField(e.target.value)
+                          setBulkValue('')
+                        }}
+                        sx={{ minWidth: 190 }}
                       >
-                        {renderCatalogOptions(bulkField)!.map(opt => (
-                          <MenuItem key={opt.value} value={opt.value}>
-                            {opt.label}
+                        {editableFields.map(f => (
+                          <MenuItem key={f.key} value={f.key}>
+                            {f.label}
                           </MenuItem>
                         ))}
                       </TextField>
-                    ) : (
-                      <TextField
+
+                      {bulkField &&
+                        (renderCatalogOptions(bulkField) ? (
+                          <TextField
+                            select
+                            size='small'
+                            label='Nuevo valor'
+                            value={bulkValue}
+                            onChange={e => setBulkValue(e.target.value)}
+                            sx={{ minWidth: 210 }}
+                          >
+                            {renderCatalogOptions(bulkField)!.map(opt => (
+                              <MenuItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                        ) : (
+                          <TextField
+                            size='small'
+                            label='Nuevo valor'
+                            type={
+                              editableFields.find(f => f.key === bulkField)?.type === 'number'
+                                ? 'number'
+                                : editableFields.find(f => f.key === bulkField)?.type === 'date'
+                                  ? 'date'
+                                  : 'text'
+                            }
+                            InputLabelProps={
+                              editableFields.find(f => f.key === bulkField)?.type === 'date'
+                                ? { shrink: true }
+                                : undefined
+                            }
+                            value={bulkValue}
+                            onChange={e => setBulkValue(e.target.value)}
+                            sx={{ minWidth: 210 }}
+                          />
+                        ))}
+
+                      <Button
+                        variant='contained'
                         size='small'
-                        label='Nuevo valor'
-                        type={
-                          editableFields.find(f => f.key === bulkField)?.type === 'number'
-                            ? 'number'
-                            : editableFields.find(f => f.key === bulkField)?.type === 'date'
-                              ? 'date'
-                              : 'text'
-                        }
-                        InputLabelProps={
-                          editableFields.find(f => f.key === bulkField)?.type === 'date' ? { shrink: true } : undefined
-                        }
-                        value={bulkValue}
-                        onChange={e => setBulkValue(e.target.value)}
-                        sx={{ minWidth: 200 }}
-                      />
-                    ))}
+                        disabled={!bulkField || !bulkValue}
+                        onClick={() => setConfirmBulkOpen(true)}
+                      >
+                        Aplicar a selección
+                      </Button>
+                    </Paper>
+                  )}
 
-                  <Button
-                    variant='contained'
-                    size='small'
-                    disabled={!bulkField || !bulkValue}
-                    onClick={() => setConfirmBulkOpen(true)}
-                  >
-                    Aplicar a selección
-                  </Button>
-                </Box>
-              )}
+                  <Typography variant='caption' color='text.secondary'>
+                    Haz clic en cualquier celda para editarla directamente. Las celdas en azul muestran cambios detectados respecto a GM2; las rojas requieren corrección.
+                  </Typography>
 
-              {/* Tabla editable */}
-              {!showColumnRelation && (
-                <>
-                  <TableContainer sx={{ maxHeight: 440, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                  <TableContainer sx={{ maxHeight: 430, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                     <Table stickyHeader size='small'>
                       <TableHead>
                         <TableRow>
@@ -714,28 +922,26 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                               }}
                             />
                           </TableCell>
-                          <TableCell>Fila</TableCell>
-                          <TableCell>Estado</TableCell>
-                          <TableCell>Acción</TableCell>
-                          {editableFields.map(f => (
-                            <TableCell key={f.key}>{f.label}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>Fila</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>Estado</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>Acción</TableCell>
+                          {displayedFields.map(f => (
+                            <TableCell key={f.key} sx={{ fontWeight: 600 }}>
+                              {f.label}
+                            </TableCell>
                           ))}
                         </TableRow>
                       </TableHead>
                       <TableBody>
                         {paginatedRows.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={editableFields.length + 4} align='center'>
+                            <TableCell colSpan={displayedFields.length + 4} align='center'>
                               No hay filas para mostrar con el filtro actual.
                             </TableCell>
                           </TableRow>
                         ) : (
                           paginatedRows.map(row => (
-                            <TableRow
-                              key={row.rowNumber}
-                              sx={{ opacity: row.excluded ? 0.55 : 1 }}
-                              hover
-                            >
+                            <TableRow key={row.rowNumber} sx={{ opacity: row.excluded ? 0.5 : 1 }} hover>
                               <TableCell padding='checkbox'>
                                 <Checkbox
                                   size='small'
@@ -750,45 +956,20 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                                 />
                               </TableCell>
                               <TableCell>#{row.rowNumber}</TableCell>
+                              <TableCell>{getRowStatusChip(row)}</TableCell>
                               <TableCell>
-                                <Chip
+                                <Button
                                   size='small'
-                                  label={
-                                    row.excluded
-                                      ? 'Excluido'
-                                      : row.status === 'VALID'
-                                        ? 'Listo'
-                                        : row.status === 'ERROR'
-                                          ? 'Con errores'
-                                          : 'Sin validar'
+                                  color={row.excluded ? 'primary' : 'secondary'}
+                                  onClick={() =>
+                                    setSession(curr => (curr ? toggleRowExcluded(curr, row.rowNumber) : curr))
                                   }
-                                  color={
-                                    row.excluded
-                                      ? 'default'
-                                      : row.status === 'VALID'
-                                        ? 'success'
-                                        : row.status === 'ERROR'
-                                          ? 'error'
-                                          : 'warning'
-                                  }
-                                  variant='tonal'
-                                />
+                                >
+                                  {row.excluded ? 'Reincorporar' : 'Excluir'}
+                                </Button>
                               </TableCell>
-                              <TableCell>
-                                <Tooltip title={row.excluded ? 'Reincorporar fila' : 'Excluir fila sin alterar el Excel'}>
-                                  <Button
-                                    size='small'
-                                    color={row.excluded ? 'primary' : 'secondary'}
-                                    onClick={() =>
-                                      setSession(curr => (curr ? toggleRowExcluded(curr, row.rowNumber) : curr))
-                                    }
-                                  >
-                                    {row.excluded ? 'Reincorporar' : 'Excluir'}
-                                  </Button>
-                                </Tooltip>
-                              </TableCell>
-                              {editableFields.map(field => (
-                                <TableCell key={field.key}>{renderCellEditor(row, field.key)}</TableCell>
+                              {displayedFields.map(field => (
+                                <TableCell key={field.key}>{renderCell(row, field.key)}</TableCell>
                               ))}
                             </TableRow>
                           ))
@@ -821,22 +1002,50 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                 <>
                   <Alert severity={summary.errorCount > 0 ? 'warning' : 'success'}>
                     <Typography variant='subtitle1' fontWeight={600}>
-                      {summary.readyCount} productos listos · {summary.errorCount} con errores
+                      {summary.readyCount} productos nuevos · {summary.updateCount} para actualizar ·{' '}
+                      {summary.unchangedCount} sin cambios · {summary.errorCount} con errores
                     </Typography>
                     <Typography variant='body2'>
                       Filas excluidas manualmente: {summary.excludedCount}
                     </Typography>
                     {summary.errorCount > 0 && (
                       <Typography variant='body2' sx={{ mt: 1 }}>
-                        Las filas con errores no se importarán. Puedes volver al paso anterior para corregirlas antes de confirmar.
+                        Las filas con errores no se procesarán. Puedes volver al paso anterior para corregirlas.
+                      </Typography>
+                    )}
+                    {summary.unchangedCount > 0 && (
+                      <Typography variant='body2' sx={{ mt: 0.5 }}>
+                        Las filas «Sin cambios» coinciden con productos ya existentes y se omitirán sin duplicar.
                       </Typography>
                     )}
                     {summary.needsValidation && (
                       <Typography variant='body2' color='error' sx={{ mt: 1 }}>
-                        Hay cambios sin validar. Vuelve al paso 2 y pulsa «Validar cambios» antes de importar.
+                        Hay cambios sin validar. Vuelve al paso 2 y pulsa «Validar cambios» antes de confirmar.
                       </Typography>
                     )}
                   </Alert>
+
+                  {summary.updateCount > 0 && (
+                    <Paper variant='outlined' sx={{ p: 2, maxHeight: 220, overflowY: 'auto' }}>
+                      <Typography variant='subtitle2' sx={{ mb: 1 }}>
+                        Resumen de actualizaciones detectadas ({summary.updateCount})
+                      </Typography>
+                      <Divider sx={{ mb: 1 }} />
+                      {session.rows
+                        .filter(r => !r.excluded && r.status === 'UPDATE')
+                        .map(r => (
+                          <Typography key={r.rowNumber} variant='body2' sx={{ mb: 0.5 }}>
+                            <strong>Fila #{r.rowNumber} ({r.data.productName}):</strong>{' '}
+                            {Object.entries(r.changes || {})
+                              .map(
+                                ([k, c]) =>
+                                  `${IMPORT_FIELDS.find(f => f.key === k)?.label ?? k}: "${c.before || 'vacío'}" → "${c.after}"`
+                              )
+                              .join(' · ')}
+                          </Typography>
+                        ))}
+                    </Paper>
+                  )}
 
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
                     <Button variant='outlined' onClick={() => setStep(1)}>
@@ -848,7 +1057,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                       onClick={handleCommitImport}
                       startIcon={committing ? <CircularProgress size={16} /> : <i className='tabler-upload' />}
                     >
-                      {committing ? 'Importando...' : `Importar ${summary.readyCount} productos`}
+                      {getConfirmButtonLabel()}
                     </Button>
                   </Box>
                 </>
@@ -859,14 +1068,16 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                       Resultado de la importación
                     </Typography>
                     <Typography variant='body2'>
-                      Creados: <strong>{commitResult.createdCount}</strong> · Excluidos:{' '}
+                      Creados: <strong>{commitResult.createdCount}</strong> · Actualizados:{' '}
+                      <strong>{commitResult.updatedCount ?? 0}</strong> · Sin cambios:{' '}
+                      <strong>{commitResult.unchangedCount ?? 0}</strong> · Excluidos:{' '}
                       <strong>{commitResult.excludedCount}</strong> · Rechazados/Fallidos:{' '}
                       <strong>{commitResult.errorCount + commitResult.failedCount}</strong>
                     </Typography>
                   </Alert>
 
                   {commitResult.rows.some(r => r.status === 'ERROR' || r.status === 'FAILED') && (
-                    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 2, maxHeight: 260, overflowY: 'auto' }}>
+                    <Paper variant='outlined' sx={{ p: 2, maxHeight: 260, overflowY: 'auto' }}>
                       <Typography variant='subtitle2' sx={{ mb: 1 }}>
                         Detalle de filas rechazadas
                       </Typography>
@@ -879,7 +1090,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                             {Object.values(r.errors ?? {}).join(' · ') || 'Error al procesar la fila'}
                           </Typography>
                         ))}
-                    </Box>
+                    </Paper>
                   )}
 
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -924,7 +1135,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
         <DialogTitle>Confirmar corrección común</DialogTitle>
         <DialogContent>
           <Typography variant='body2'>
-            Se aplicará el valor <strong>{bulkValue}</strong> en el campo{' '}
+            Se aplicará el valor <strong>{formatCellDisplay(bulkField, bulkValue)}</strong> en el campo{' '}
             <strong>{editableFields.find(f => f.key === bulkField)?.label}</strong> únicamente a{' '}
             <strong>{selectedRows.length} fila(s) seleccionada(s)</strong>.
           </Typography>

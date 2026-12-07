@@ -14,10 +14,14 @@ import java.util.Map;
 @AllArgsConstructor
 public class ProductImportRowResult {
     private Integer rowNumber;
-    private String status; // VALID, ERROR, EXCLUDED, CREATED, FAILED
+    private String status; // VALID, UPDATE, UNCHANGED, ERROR, EXCLUDED, CREATED, UPDATED, FAILED
+    private String action; // CREATE, UPDATE, SKIP
     private Long productId;
+    private Long matchedProductId;
     @Builder.Default
     private Map<String, String> errors = new LinkedHashMap<>();
     @Builder.Default
     private Map<String, Object> normalizedValues = new LinkedHashMap<>();
+    @Builder.Default
+    private Map<String, Map<String, String>> changes = new LinkedHashMap<>();
 }

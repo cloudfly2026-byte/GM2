@@ -138,31 +138,97 @@ class ProductImportServiceTest {
     }
 
     @Test
-    @DisplayName("CA14: detecta duplicados por Cliente+Serie y por Cliente+Placa cuando serie es NO APLICA")
-    void validate_detectsDuplicatesInDbAndInBatch() {
+    @DisplayName("CA14: detecta productos existentes con cambios (UPDATE), sin cambios (UNCHANGED) y duplicados dentro del archivo (ERROR)")
+    void validate_detectsUpdatesUnchangedAndInBatchDuplicates() {
+        when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
+        stubCommonCatalogs();
+
+        Product existing1 = Product.builder()
+                .id(50L).customer(10L).productName("Monitor Mindray").brand("MINDRAY").model("MEC1200")
+                .productCode("SER-999").licensePlate("PL-999").location("Bogotá").build();
+        Product existing2 = Product.builder()
+                .id(51L).customer(10L).productName("Monitor Mindray").brand("MINDRAY").model("MEC1200")
+                .productCode("SER-SAME").licensePlate("PL-SAME").location("Medellín").build();
+        when(productRepository.findByCustomer(10L)).thenReturn(List.of(existing1, existing2));
+
+        // Fila 2: coincide con existing1 pero cambió Sede (Bogotá -> Medellín) => UPDATE con diff explícito
+        ProductImportRowRequest updateRow = new ProductImportRowRequest();
+        updateRow.setRowNumber(2);
+        updateRow.setProductName("Monitor Mindray");
+        updateRow.setProductCode("SER-999");
+        updateRow.setLocation("Medellín");
+        updateRow.setCustomer("10");
+
+        // Fila 3: coincide con existing2 y NO tiene cambios => UNCHANGED
+        ProductImportRowRequest unchangedRow = new ProductImportRowRequest();
+        unchangedRow.setRowNumber(3);
+        unchangedRow.setProductName("Monitor Mindray");
+        unchangedRow.setProductCode("SER-SAME");
+        unchangedRow.setLocation("Medellín");
+        unchangedRow.setCustomer("10");
+
+        // Filas 4 y 5: placa duplicada dentro del mismo archivo (con serie NO APLICA) => fila 5 ERROR
+        ProductImportRowRequest noAplica1 = validRow(4, "NO APLICA", "PL-777");
+        ProductImportRowRequest noAplicaDupFile = validRow(5, "NO APLICA", "PL-777");
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setRows(List.of(updateRow, unchangedRow, noAplica1, noAplicaDupFile));
+
+        ProductImportResponse res = importService.validate(req, "ingenieria");
+
+        assertEquals(1, res.getUpdateCount());
+        assertEquals(1, res.getUnchangedCount());
+        assertEquals(1, res.getValidCount());
+        assertEquals(1, res.getErrorCount());
+
+        assertEquals("UPDATE", res.getRows().get(0).getStatus());
+        assertEquals(50L, res.getRows().get(0).getMatchedProductId());
+        assertEquals("Bogotá", res.getRows().get(0).getChanges().get("location").get("before"));
+        assertEquals("Medellín", res.getRows().get(0).getChanges().get("location").get("after"));
+
+        assertEquals("UNCHANGED", res.getRows().get(1).getStatus());
+        assertEquals("VALID", res.getRows().get(2).getStatus());
+        assertEquals("ERROR", res.getRows().get(3).getStatus());
+        assertTrue(res.getRows().get(3).getErrors().containsKey("licensePlate"));
+    }
+
+    @Test
+    @DisplayName("CA14/CA16: commit aplica actualizaciones parciales sin borrar otros campos y crea nuevos en el mismo lote")
+    void commit_updatesExistingAndCreatesNewInSameBatch() {
         when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
         stubCommonCatalogs();
 
         Product existing = Product.builder()
-                .id(50L).customer(10L).productCode("SER-999").licensePlate("PL-999").build();
+                .id(50L).customer(10L).productName("Monitor Antiguo").productCode("SER-EXIST").location("Bogotá").build();
         when(productRepository.findByCustomer(10L)).thenReturn(List.of(existing));
+        when(productService.actualizarProducto(eq(50L), any(Product.class))).thenReturn(existing);
+        when(productService.guardarProductoConContrato(any(Product.class), eq(10L))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(801L);
+            return p;
+        });
 
-        ProductImportRowRequest dupDb = validRow(2, "SER-999", "PL-100");
-        ProductImportRowRequest noAplica1 = validRow(3, "NO APLICA", "PL-777");
-        ProductImportRowRequest noAplicaDupFile = validRow(4, "NO APLICA", "PL-777");
-        ProductImportRowRequest bothNoAplica = validRow(5, "NO APLICA", "NO APLICA");
+        ProductImportRowRequest updateRow = new ProductImportRowRequest();
+        updateRow.setRowNumber(2);
+        updateRow.setProductName("Monitor Actualizado");
+        updateRow.setProductCode("SER-EXIST");
+        updateRow.setLocation("Medellín");
+        updateRow.setCustomer("10");
+
+        ProductImportRowRequest createRow = validRow(3, "SER-NUEVO", "PL-NEW");
 
         ProductImportRequest req = new ProductImportRequest();
-        req.setRows(List.of(dupDb, noAplica1, noAplicaDupFile, bothNoAplica));
+        req.setIdempotencyKey("upsert-batch-1");
+        req.setRows(List.of(updateRow, createRow));
 
-        ProductImportResponse res = importService.validate(req, "ingenieria");
+        ProductImportResponse res = importService.commit(req, "ingenieria");
 
-        assertEquals("ERROR", res.getRows().get(0).getStatus());
-        assertTrue(res.getRows().get(0).getErrors().containsKey("productCode"));
-        assertEquals("VALID", res.getRows().get(1).getStatus());
-        assertEquals("ERROR", res.getRows().get(2).getStatus());
-        assertTrue(res.getRows().get(2).getErrors().containsKey("licensePlate"));
-        assertEquals("VALID", res.getRows().get(3).getStatus());
+        assertEquals(1, res.getUpdatedCount());
+        assertEquals(1, res.getCreatedCount());
+        assertEquals("UPDATED", res.getRows().get(0).getStatus());
+        assertEquals("CREATED", res.getRows().get(1).getStatus());
+        verify(productService, times(1)).actualizarProducto(eq(50L), any(Product.class));
+        verify(productService, times(1)).guardarProductoConContrato(any(Product.class), eq(10L));
     }
 
     @Test

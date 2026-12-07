@@ -371,17 +371,23 @@ export function validateColumnMappings(
 export type ImportEditableRow = {
   rowNumber: number
   excluded: boolean
-  status: 'PENDING' | 'VALID' | 'ERROR' | 'EXCLUDED' | 'CREATED' | 'FAILED'
+  status: 'PENDING' | 'VALID' | 'UPDATE' | 'UNCHANGED' | 'ERROR' | 'EXCLUDED' | 'CREATED' | 'UPDATED' | 'FAILED'
+  action?: 'CREATE' | 'UPDATE' | 'SKIP'
   productId?: number | null
+  matchedProductId?: number | null
   errors: Record<string, string>
+  changes?: Record<string, { before: string; after: string }>
   data: Record<string, string>
 }
 
 export type BackendImportRowResult = {
   rowNumber: number
-  status: 'VALID' | 'ERROR' | 'EXCLUDED' | 'CREATED' | 'FAILED'
+  status: 'VALID' | 'UPDATE' | 'UNCHANGED' | 'ERROR' | 'EXCLUDED' | 'CREATED' | 'UPDATED' | 'FAILED'
+  action?: 'CREATE' | 'UPDATE' | 'SKIP'
   productId?: number | null
+  matchedProductId?: number | null
   errors?: Record<string, string>
+  changes?: Record<string, { before: string; after: string }>
 }
 
 export type BackendImportResponse = {
@@ -390,9 +396,12 @@ export type BackendImportResponse = {
   replayed: boolean
   totalRows: number
   validCount: number
+  updateCount?: number
+  unchangedCount?: number
   errorCount: number
   excludedCount: number
   createdCount: number
+  updatedCount?: number
   failedCount: number
   rows: BackendImportRowResult[]
 }
@@ -525,8 +534,11 @@ export function applyValidationResponse(
       return {
         ...row,
         status: serverRow.status,
+        action: serverRow.action,
         productId: serverRow.productId,
-        errors: serverRow.errors ?? {}
+        matchedProductId: serverRow.matchedProductId,
+        errors: serverRow.errors ?? {},
+        changes: serverRow.changes ?? {}
       }
     })
   }
@@ -535,6 +547,8 @@ export function applyValidationResponse(
 export function getImportSummary(session: ImportSessionState) {
   const needsValidation = session.validatedVersion !== session.dataVersion
   let readyCount = 0
+  let updateCount = 0
+  let unchangedCount = 0
   let errorCount = 0
   let excludedCount = 0
   let pendingCount = 0
@@ -542,6 +556,8 @@ export function getImportSummary(session: ImportSessionState) {
   for (const row of session.rows) {
     if (row.excluded || row.status === 'EXCLUDED') excludedCount++
     else if (row.status === 'VALID' || row.status === 'CREATED') readyCount++
+    else if (row.status === 'UPDATE' || row.status === 'UPDATED') updateCount++
+    else if (row.status === 'UNCHANGED') unchangedCount++
     else if (row.status === 'ERROR' || row.status === 'FAILED') errorCount++
     else pendingCount++
   }
@@ -549,10 +565,12 @@ export function getImportSummary(session: ImportSessionState) {
   return {
     totalRows: session.rows.length,
     readyCount,
+    updateCount,
+    unchangedCount,
     errorCount,
     excludedCount,
     pendingCount,
     needsValidation,
-    canConfirm: !needsValidation && readyCount > 0
+    canConfirm: !needsValidation && readyCount + updateCount > 0
   }
 }
