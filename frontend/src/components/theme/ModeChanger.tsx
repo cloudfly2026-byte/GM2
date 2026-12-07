@@ -21,10 +21,11 @@ const ModeChanger = ({ systemMode }: { systemMode: SystemMode }) => {
 
   useEffect(() => {
     if (settings.mode) {
-      if (settings.mode === 'system') {
-        setMode(isDark ? 'dark' : 'light')
-      } else {
-        setMode(settings.mode)
+      const resolvedMode = settings.mode === 'system' ? (isDark ? 'dark' : 'light') : settings.mode
+      setMode(resolvedMode)
+      if (typeof document !== 'undefined') {
+        document.documentElement.setAttribute('data-mui-color-scheme', resolvedMode)
+        document.documentElement.style.colorScheme = resolvedMode
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

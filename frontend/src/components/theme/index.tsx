@@ -89,7 +89,10 @@ const ThemeProvider = (props: Props) => {
 
     const coreTheme = deepmerge(defaultCoreTheme(settings, currentMode, direction), newColorScheme)
 
-    return extendTheme(coreTheme)
+    return extendTheme({
+      ...coreTheme,
+      colorSchemeSelector: 'data-mui-color-scheme'
+    })
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.primaryColor, settings.skin, currentMode])
