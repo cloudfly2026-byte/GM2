@@ -480,16 +480,16 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               userMethods.isRole('BIOMEDICAL') ||
               userMethods.isRole('ADMIN') ||
               userMethods.isRole('USER')) && (
-              <Button
-                color='secondary'
-                variant='tonal'
-                onClick={() => setImportOpen(true)}
-                startIcon={<i className='tabler-upload' />}
-                className='max-sm:is-full'
-              >
-                Importar
-              </Button>
-            )}
+                <Button
+                  color='secondary'
+                  variant='tonal'
+                  onClick={() => setImportOpen(true)}
+                  startIcon={<i className='tabler-upload' />}
+                  className='max-sm:is-full'
+                >
+                  Importar
+                </Button>
+              )}
 
             {(userMethods.isRole('SUPERADMIN') ||
               userMethods.isRole('BIOMEDICAL') ||
