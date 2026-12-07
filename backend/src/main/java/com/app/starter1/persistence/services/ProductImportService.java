@@ -213,31 +213,29 @@ public class ProductImportService {
 
             boolean isCreate = (matchedExisting == null);
 
-            // 3. Validaciones obligatorias del formulario de productos (obligatorias al CREAR; en UPDATE se validan si vienen en el archivo)
-            requireText(row.getProductName(), "productName", "El nombre es obligatorio.", errors);
-            if (isCreate) {
-                requireText(row.getBrand(), "brand", "La marca es obligatoria.", errors);
-                requireText(row.getModel(), "model", "El modelo es obligatorio.", errors);
-                requireText(row.getProductCode(), "productCode", "El número de serie es obligatorio.", errors);
-                requireText(row.getLicensePlate(), "licensePlate", "La placa es obligatoria.", errors);
-                requireText(row.getLocation(), "location", "La sede es obligatoria.", errors);
-                requireText(row.getPlacement(), "placement", "La ubicación es obligatoria.", errors);
-                requireText(row.getInvimaRegister(), "invimaRegister", "El registro Invima es obligatorio.", errors);
-                requireText(row.getOrigin(), "origin", "La clasificación del riesgo es obligatoria.", errors);
-                requireText(row.getVoltage(), "voltage", "El voltaje es obligatorio.", errors);
-                requireText(row.getPower(), "power", "La potencia es obligatoria.", errors);
-                requireText(row.getFrequency(), "frequency", "La frecuencia es obligatoria.", errors);
-                requireText(row.getAmperage(), "amperage", "Los amperios son obligatorios.", errors);
-                requireText(row.getSupplier(), "supplier", "El proveedor es obligatorio.", errors);
-                requireText(row.getWarranty(), "warranty", "La garantía es obligatoria.", errors);
-                requireText(row.getManual(), "manual", "El manual de usuario es obligatorio.", errors);
-            }
+            // 3. Validaciones obligatorias del formulario de productos (en CREATE exige el dato en el Excel; en UPDATE exige que el producto resultante cumpla todos los obligatorios)
+            requireEffectiveText(row.getProductName(), matchedExisting != null ? matchedExisting.getProductName() : null, "productName", "El nombre es obligatorio.", errors);
+            requireEffectiveText(row.getBrand(), matchedExisting != null ? matchedExisting.getBrand() : null, "brand", "La marca es obligatoria.", errors);
+            requireEffectiveText(row.getModel(), matchedExisting != null ? matchedExisting.getModel() : null, "model", "El modelo es obligatorio.", errors);
+            requireEffectiveText(row.getProductCode(), matchedExisting != null ? matchedExisting.getProductCode() : null, "productCode", "El número de serie es obligatorio.", errors);
+            requireEffectiveText(row.getLicensePlate(), matchedExisting != null ? matchedExisting.getLicensePlate() : null, "licensePlate", "La placa es obligatoria.", errors);
+            requireEffectiveText(row.getLocation(), matchedExisting != null ? matchedExisting.getLocation() : null, "location", "La sede es obligatoria.", errors);
+            requireEffectiveText(row.getPlacement(), matchedExisting != null ? matchedExisting.getPlacement() : null, "placement", "La ubicación es obligatoria.", errors);
+            requireEffectiveText(row.getInvimaRegister(), matchedExisting != null ? matchedExisting.getInvimaRegister() : null, "invimaRegister", "El registro Invima es obligatorio.", errors);
+            requireEffectiveText(row.getOrigin(), matchedExisting != null ? matchedExisting.getOrigin() : null, "origin", "La clasificación del riesgo es obligatoria.", errors);
+            requireEffectiveText(row.getVoltage(), matchedExisting != null ? matchedExisting.getVoltage() : null, "voltage", "El voltaje es obligatorio.", errors);
+            requireEffectiveText(row.getPower(), matchedExisting != null ? matchedExisting.getPower() : null, "power", "La potencia es obligatoria.", errors);
+            requireEffectiveText(row.getFrequency(), matchedExisting != null ? matchedExisting.getFrequency() : null, "frequency", "La frecuencia es obligatoria.", errors);
+            requireEffectiveText(row.getAmperage(), matchedExisting != null ? matchedExisting.getAmperage() : null, "amperage", "Los amperios son obligatorios.", errors);
+            requireEffectiveText(row.getSupplier(), matchedExisting != null ? matchedExisting.getSupplier() : null, "supplier", "El proveedor es obligatorio.", errors);
+            requireEffectiveText(row.getWarranty(), matchedExisting != null ? matchedExisting.getWarranty() : null, "warranty", "La garantía es obligatoria.", errors);
+            requireEffectiveText(row.getManual(), matchedExisting != null ? matchedExisting.getManual() : null, "manual", "El manual de usuario es obligatorio.", errors);
 
-            // 4. Catálogos (obligatorios al CREAR; en UPDATE opcionales si vienen vacíos, validación estricta si traen valor)
+            // 4. Catálogos (validación de formato siempre si trae valor; obligatorio si falta en el resultado final)
             Long typeDeviceId = null;
             if (isNotBlank(row.getTypeDevice())) {
                 typeDeviceId = resolveTypeDevice(row.getTypeDevice(), typeById, typeByName, errors);
-            } else if (isCreate) {
+            } else if (isCreate || matchedExisting.getProductType() == null) {
                 errors.put("typeDevice", "El tipo de dispositivo es obligatorio.");
             }
             if (typeDeviceId != null) normalized.put("typeDevice", typeDeviceId);
@@ -245,7 +243,7 @@ public class ProductImportService {
             String classificationCode = null;
             if (isNotBlank(row.getClassification())) {
                 classificationCode = resolveClassification(row.getClassification(), errors);
-            } else if (isCreate) {
+            } else if (isCreate || !isNotBlank(matchedExisting.getClassification())) {
                 errors.put("classification", "La clasificación es obligatoria.");
             }
             if (classificationCode != null) normalized.put("classification", classificationCode);
@@ -253,7 +251,7 @@ public class ProductImportService {
             String statusCode = null;
             if (isNotBlank(row.getStatus())) {
                 statusCode = resolveStatus(row.getStatus(), errors);
-            } else if (isCreate) {
+            } else if (isCreate || !isNotBlank(matchedExisting.getStatus())) {
                 errors.put("status", "El estado es obligatorio.");
             }
             if (statusCode != null) normalized.put("status", statusCode);
@@ -261,30 +259,30 @@ public class ProductImportService {
             String periodicityCode = null;
             if (isNotBlank(row.getPeriodicity())) {
                 periodicityCode = resolvePeriodicity(row.getPeriodicity(), errors);
-            } else if (isCreate) {
+            } else if (isCreate || !isNotBlank(matchedExisting.getPeriodicity())) {
                 errors.put("periodicity", "La periodicidad es obligatoria.");
             }
             if (periodicityCode != null) normalized.put("periodicity", periodicityCode);
 
-            // 5. Fechas estrictas (obligatorias al CREAR; en UPDATE opcionales si vienen vacías)
+            // 5. Fechas estrictas (validación de formato siempre si trae valor; obligatorio si falta en el resultado final)
             LocalDate purchaseDate = null;
             if (isNotBlank(row.getPurchaseDate())) {
                 purchaseDate = parseStrictDate(row.getPurchaseDate(), "purchaseDate", "Fecha de compra", errors);
-            } else if (isCreate) {
+            } else if (isCreate || matchedExisting.getPurchaseDate() == null) {
                 errors.put("purchaseDate", "La fecha de compra es obligatoria.");
             }
 
             LocalDate warrantyStartDate = null;
             if (isNotBlank(row.getWarrantyStartDate())) {
                 warrantyStartDate = parseStrictDate(row.getWarrantyStartDate(), "warrantyStartDate", "Fecha inicio garantía", errors);
-            } else if (isCreate) {
+            } else if (isCreate || matchedExisting.getWarrantyStartDate() == null) {
                 errors.put("warrantyStartDate", "La fecha de inicio de garantía es obligatoria.");
             }
 
             LocalDate warrantyEndDate = null;
             if (isNotBlank(row.getWarrantyEndDate())) {
                 warrantyEndDate = parseStrictDate(row.getWarrantyEndDate(), "warrantyEndDate", "Fecha fin garantía", errors);
-            } else if (isCreate) {
+            } else if (isCreate || matchedExisting.getWarrantyEndDate() == null) {
                 errors.put("warrantyEndDate", "La fecha de fin de garantía es obligatoria.");
             }
 
@@ -292,11 +290,11 @@ public class ProductImportService {
             if (warrantyStartDate != null) normalized.put("warrantyStartDate", warrantyStartDate.toString());
             if (warrantyEndDate != null) normalized.put("warrantyEndDate", warrantyEndDate.toString());
 
-            // 6. Valor contable numérico (obligatorio al CREAR; en UPDATE opcional si viene vacío)
+            // 6. Valor contable numérico (validación de formato siempre si trae valor; obligatorio si falta en el resultado final)
             Long bookValue = null;
             if (isNotBlank(row.getBookValue())) {
                 bookValue = parseBookValue(row.getBookValue(), errors);
-            } else if (isCreate) {
+            } else if (isCreate || matchedExisting.getBookValue() == null) {
                 errors.put("bookValue", "El valor contable es obligatorio.");
             }
             if (bookValue != null) normalized.put("bookValue", bookValue);
@@ -734,8 +732,8 @@ public class ProductImportService {
                 .anyMatch(r -> r.getRoleEnum() == roleEnum);
     }
 
-    private void requireText(String val, String field, String message, Map<String, String> errors) {
-        if (!isNotBlank(val)) {
+    private void requireEffectiveText(String incoming, String existing, String field, String message, Map<String, String> errors) {
+        if (!isNotBlank(incoming) && !isNotBlank(existing)) {
             errors.put(field, message);
         }
     }

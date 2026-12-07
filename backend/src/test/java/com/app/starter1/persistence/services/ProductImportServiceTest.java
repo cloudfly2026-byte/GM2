@@ -167,18 +167,28 @@ class ProductImportServiceTest {
         assertTrue(errs.containsKey("periodicity"));
     }
 
+    private Product completeExistingProduct(Long id, String serial, String plate, String location) {
+        return Product.builder()
+                .id(id).customer(10L).productName("Monitor Mindray").brand("MINDRAY").model("MEC1200")
+                .productCode(serial).licensePlate(plate).location(location).placement("UCI Piso 2")
+                .invimaRegister("2020DM-0012345").origin("IIB").productType(5L).classification("2").status("2")
+                .voltage("110V").power("60W").frequency("60Hz").amperage("1.5A")
+                .purchaseDate(java.time.LocalDate.of(2026, 3, 15)).bookValue(2500000L)
+                .supplier("Equibiomedic").warranty("12 meses")
+                .warrantyStartDate(java.time.LocalDate.of(2026, 3, 15))
+                .warrantyEndDate(java.time.LocalDate.of(2027, 3, 15))
+                .manual("Digital").periodicity("6")
+                .build();
+    }
+
     @Test
     @DisplayName("CA14: detecta productos existentes con cambios (UPDATE), sin cambios (UNCHANGED) y duplicados dentro del archivo (ERROR)")
     void validate_detectsUpdatesUnchangedAndInBatchDuplicates() {
         when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
         stubCommonCatalogs();
 
-        Product existing1 = Product.builder()
-                .id(50L).customer(10L).productName("Monitor Mindray").brand("MINDRAY").model("MEC1200")
-                .productCode("SER-999").licensePlate("PL-999").location("Bogotá").build();
-        Product existing2 = Product.builder()
-                .id(51L).customer(10L).productName("Monitor Mindray").brand("MINDRAY").model("MEC1200")
-                .productCode("SER-SAME").licensePlate("PL-SAME").location("Medellín").build();
+        Product existing1 = completeExistingProduct(50L, "SER-999", "PL-999", "Bogotá");
+        Product existing2 = completeExistingProduct(51L, "SER-SAME", "PL-SAME", "Medellín");
         when(productRepository.findByCustomer(10L)).thenReturn(List.of(existing1, existing2));
 
         // Fila 2: coincide con existing1 pero cambió Sede (Bogotá -> Medellín) => UPDATE con diff explícito
@@ -228,8 +238,8 @@ class ProductImportServiceTest {
         when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
         stubCommonCatalogs();
 
-        Product existing = Product.builder()
-                .id(50L).customer(10L).productName("Monitor Antiguo").productCode("SER-EXIST").location("Bogotá").build();
+        Product existing = completeExistingProduct(50L, "SER-EXIST", "PL-EXIST", "Bogotá");
+        existing.setProductName("Monitor Antiguo");
         when(productRepository.findByCustomer(10L)).thenReturn(List.of(existing));
         when(productService.actualizarProducto(eq(50L), any(Product.class))).thenReturn(existing);
         when(productService.guardarProductoConContrato(any(Product.class), eq(10L))).thenAnswer(inv -> {
@@ -259,6 +269,38 @@ class ProductImportServiceTest {
         assertEquals("CREATED", res.getRows().get(1).getStatus());
         verify(productService, times(1)).actualizarProducto(eq(50L), any(Product.class));
         verify(productService, times(1)).guardarProductoConContrato(any(Product.class), eq(10L));
+    }
+
+    @Test
+    @DisplayName("CA12/CA14: UPDATE rechaza formatos inválidos y campos obligatorios faltantes en el producto resultante")
+    void validate_enforcesRequiredAndFormatOnUpdate() {
+        when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
+        stubCommonCatalogs();
+
+        // Producto existente al que le falta voltaje y fecha de compra en BD
+        Product incompleteExisting = completeExistingProduct(60L, "SER-UPD-ERR", "PL-UPD", "Bogotá");
+        incompleteExisting.setVoltage(null);
+        incompleteExisting.setPurchaseDate(null);
+        when(productRepository.findByCustomer(10L)).thenReturn(List.of(incompleteExisting));
+
+        ProductImportRowRequest updRow = new ProductImportRowRequest();
+        updRow.setRowNumber(2);
+        updRow.setProductName("Monitor Actualizado");
+        updRow.setProductCode("SER-UPD-ERR");
+        updRow.setBookValue("-500"); // formato inválido
+        updRow.setCustomer("10");
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setRows(List.of(updRow));
+
+        ProductImportResponse res = importService.validate(req, "ingenieria");
+
+        assertEquals(0, res.getUpdateCount());
+        assertEquals(1, res.getErrorCount());
+        Map<String, String> errs = res.getRows().get(0).getErrors();
+        assertTrue(errs.containsKey("voltage"));
+        assertTrue(errs.containsKey("purchaseDate"));
+        assertTrue(errs.containsKey("bookValue"));
     }
 
     @Test
