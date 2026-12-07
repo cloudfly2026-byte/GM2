@@ -11,10 +11,13 @@ import com.app.starter1.persistence.entity.Contrato;
 import com.app.starter1.persistence.entity.Customer;
 import com.app.starter1.persistence.entity.Image;
 import com.app.starter1.persistence.entity.Product;
+import com.app.starter1.persistence.entity.RoleEnum;
+import com.app.starter1.persistence.entity.UserEntity;
 import com.app.starter1.persistence.repository.ContratoRepository;
 import com.app.starter1.persistence.repository.ImageRepository;
 import com.app.starter1.persistence.repository.ProductRepository;
 import com.app.starter1.persistence.repository.SolicitudRepository;
+import com.app.starter1.persistence.repository.UserRepository;
 import com.app.starter1.persistence.services.ProductService;
 import com.app.starter1.persistence.services.StorageService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -67,10 +70,34 @@ public class ProductController {
     @Autowired
     SolicitudRepository solicitudRepository;
 
+    @Autowired
+    UserRepository userRepository;
+
+    private Optional<Long> getRestrictedCustomerId(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return Optional.empty();
+        }
+        Optional<UserEntity> userOpt = userRepository.findUserEntityByUsername(authentication.getName());
+        if (userOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        UserEntity user = userOpt.get();
+        boolean isGlobal = user.getRoles() != null && user.getRoles().stream()
+                .anyMatch(r -> r.getRoleEnum() == RoleEnum.SUPERADMIN || r.getRoleEnum() == RoleEnum.BIOMEDICAL);
+        if (isGlobal) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(user.getCustomer() != null ? user.getCustomer().getId() : -1L);
+    }
+
     @GetMapping
     @Transactional
-    // Obtener todos los products
-    public List<Product> findAll() {
+    // Obtener todos los products (acotado al cliente propio para ADMIN/USER - CA19)
+    public List<Product> findAll(Authentication authentication) {
+        Optional<Long> restrictedCustomerId = getRestrictedCustomerId(authentication);
+        if (restrictedCustomerId.isPresent()) {
+            return productService.getProductsByCustomer(restrictedCustomerId.get());
+        }
         return productRepository.findAllWithImage();
     }
 
@@ -93,7 +120,14 @@ public class ProductController {
     }
 
     @GetMapping("/customer/{id_customer}")
-    public ResponseEntity<List<Product>> getProductsByCustomer(@PathVariable Long id_customer) {
+    public ResponseEntity<List<Product>> getProductsByCustomer(
+            @PathVariable Long id_customer,
+            Authentication authentication
+    ) {
+        Optional<Long> restrictedCustomerId = getRestrictedCustomerId(authentication);
+        if (restrictedCustomerId.isPresent() && !restrictedCustomerId.get().equals(id_customer)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         List<Product> products = productService.getProductsByCustomer(id_customer);
         return ResponseEntity.ok(products);
     }
