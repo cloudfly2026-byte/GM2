@@ -44,10 +44,13 @@ import TablePaginationComponent from '@components/TablePaginationComponent'
 import type { ProductType } from '@/types/apps/productType'
 
 import ProductoForm from '@/components/dialogs/form-product'
-import ColumnSelector from '@/components/ColumnSelector'
+import ProductColumnMenu from './ProductColumnMenu'
 
 // Component Imports
 import TableFilters from './TableFilters'
+import { useProductPreferences } from './useProductPreferences'
+import { clearProductFilters } from '@/utils/productTablePreferences'
+import { matchesProductFilter } from '@/utils/productQuery'
 
 //import AddProductDrawer from './AddProductDrawer'
 
@@ -128,9 +131,11 @@ const ProductsListTable = ({ reload, tableData }: any) => {
   // States
   // const [addProductOpen, setAddProductOpen] = useState(false)
   const [rowSelection, setRowSelection] = useState({})
-  const [data, setData] = useState(tableData.sort((a:any, b:any) => b.id - a.id))
+  const [data, setData] = useState([...tableData].sort((a:any, b:any) => b.id - a.id))
   const [filteredData, setFilteredData] = useState(data)
-  const [globalFilter, setGlobalFilter] = useState('')
+  const { preferences, setPreferences, preferencesReady } = useProductPreferences()
+  const globalFilter = preferences.globalFilter
+  const setGlobalFilter = (value: any) => setPreferences(previous => ({ ...previous, globalFilter: typeof value === 'function' ? value(previous.globalFilter) : value }))
   const [loadForm, setLoadForm] = useState(false)
   const [errorUpdateItem, setErrorUpdateItem] = useState<any | null>(null)
   const [errorDeleteItem, setErrorDeleteItem] = useState<any | null>(null)
@@ -188,6 +193,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
     () => [
       {
         id: 'select',
+        enableHiding: false,
         header: ({ table }) => (
           <Checkbox
             {...{
@@ -411,7 +417,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
         )
       }),
       columnHelper.accessor('action', {
-        header: 'Action',
+        header: 'Acciones',
         cell: ({ row }) => (
           <div className='flex items-center'>
 
@@ -493,6 +499,8 @@ const ProductsListTable = ({ reload, tableData }: any) => {
             ):null}
           </div>
         ),
+        enableHiding: false,
+        enableColumnFilter: false,
         enableSorting: false
       })
     ],
@@ -505,21 +513,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
     setData(tableData)
   }, [tableData])
 
-  const table = useReactTable({
-    data: filteredData as ProductType[],
-    columns,
-    filterFns: {
-      fuzzy: fuzzyFilter
-    },
-    state: {
-      rowSelection,
-      globalFilter
-    },
-    initialState: {
-      pagination: {
-        pageSize: 10
-      },
-      columnVisibility: {
+  const defaultVisibility = {
         productName: true,    // Nombre
         brand: true,         // Marca
         model: true,         // Modelo
@@ -549,7 +543,30 @@ const ProductsListTable = ({ reload, tableData }: any) => {
         periodicity: false,      // Periodicidad
         placement: false         // Ubicación específica
       }
+
+  const table = useReactTable({
+    data: filteredData as ProductType[],
+    columns,
+    defaultColumn: { filterFn: (row, id, filter) => matchesProductFilter(row.getValue(id), filter, id === 'bookValue' ? 'number' : id.endsWith('Date') ? 'date' : 'text') },
+    filterFns: {
+      fuzzy: fuzzyFilter
     },
+    state: {
+      rowSelection,
+      globalFilter,
+      sorting: preferences.sorting,
+      columnFilters: preferences.columnFilters,
+      columnVisibility: { ...defaultVisibility, ...preferences.columnVisibility, select: true, action: true }
+    },
+    initialState: {
+      pagination: {
+        pageSize: 10
+      },
+
+    },
+    onSortingChange: value => setPreferences(previous => ({ ...previous, sorting: typeof value === 'function' ? value(previous.sorting) : value })),
+    onColumnFiltersChange: value => setPreferences(previous => ({ ...previous, columnFilters: (typeof value === 'function' ? value(previous.columnFilters) : value) as typeof previous.columnFilters })),
+    onColumnVisibilityChange: value => setPreferences(previous => ({ ...previous, columnVisibility: typeof value === 'function' ? value({ ...defaultVisibility, ...previous.columnVisibility }) : value })),
     enableRowSelection: true, //enable row selection for all rows
     // enableRowSelection: row => row.original.age > 18, // or enable row selection conditionally per row
     globalFilterFn: fuzzyFilter,
@@ -568,11 +585,13 @@ const ProductsListTable = ({ reload, tableData }: any) => {
     console.log('columnas visibles ', table)
   }, [])
 
+  if (!preferencesReady) return <Typography>Cargando configuración de la tabla...</Typography>
+
   return (
     <>
       <Card>
         <CardHeader title='Equipos' className='pbe-4' />
-        <TableFilters setData={setFilteredData} tableData={data} />
+        <TableFilters setData={setFilteredData} tableData={data} status={preferences.status} customer={preferences.customer} onStatusChange={status => setPreferences(previous => ({ ...previous, status }))} onCustomerChange={customer => setPreferences(previous => ({ ...previous, customer }))} />
         <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
           <CustomTextField
             select
@@ -585,7 +604,8 @@ const ProductsListTable = ({ reload, tableData }: any) => {
             <MenuItem value='50'>50</MenuItem>
           </CustomTextField>
 
-          <ColumnSelector table={table} />
+          <ProductColumnMenu table={table} />
+          <Button onClick={() => setPreferences(clearProductFilters)}>Limpiar filtros</Button>
 
           <div className='flex flex-col sm:flex-row max-sm:is-full items-start sm:items-center gap-4'>
             <DebouncedInput
@@ -680,6 +700,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
                               desc: <i className='tabler-chevron-down text-xl' />
                             }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
                           </div>
+                          {!['select', 'action'].includes(header.column.id) && <ProductColumnMenu table={table} column={header.column} />}
                         </>
                       )}
                     </th>
@@ -691,7 +712,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               <tbody>
                 <tr>
                   <td colSpan={table.getVisibleFlatColumns().length} className='text-center'>
-                    No data available
+                    No hay productos que coincidan con los filtros
                   </td>
                 </tr>
               </tbody>

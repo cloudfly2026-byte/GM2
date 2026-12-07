@@ -13,15 +13,17 @@ import { userMethods } from '@/utils/userMethods'
 
 const TableFilters = ({
   setData,
-  tableData
+  tableData, status, customer, onStatusChange, onCustomerChange
 }: {
   setData: (data: ProductType[]) => void
   tableData?: ProductType[]
+  status: string
+  customer: string
+  onStatusChange: (value: string) => void
+  onCustomerChange: (value: string) => void
 }) => {
-  const [status, setStatus] = useState<string>('0')
   const [customers, setCustomers] = useState<any[]>([])
   const [userLoginRole, setUserLoginRole] = useState<string | null>(null)
-  const [customer, setCustomer] = useState<string>('')
 
   useEffect(() => {
     if (!Array.isArray(tableData)) return;
@@ -35,7 +37,7 @@ const TableFilters = ({
 
       // Verificar el cliente seleccionado (customer) solo si el rol es 'SUPERADMIN'
       const matchCustomer =
-        userLoginRole === 'SUPERADMIN' && customer ? product.customer === customer : true;
+        userLoginRole === 'SUPERADMIN' && customer ? String(product.customer) === String(customer) : true;
 
       // Retornar si cumple ambas condiciones
       return matchStatus && matchCustomer;
@@ -87,7 +89,7 @@ const TableFilters = ({
             fullWidth
             id='select-status'
             value={status}
-            onChange={e => setStatus(e.target.value)}
+            onChange={e => onStatusChange(e.target.value)}
             SelectProps={{ displayEmpty: true }}
           >
             <MenuItem value='0'>Todos los estados</MenuItem>
@@ -104,7 +106,7 @@ const TableFilters = ({
               fullWidth
               id='select-customer'
               value={customer}
-              onChange={e => setCustomer(e.target.value)}
+              onChange={e => onCustomerChange(String(e.target.value))}
               SelectProps={{ displayEmpty: true }}
             >
               <MenuItem value=''>Todos los clientes</MenuItem>

@@ -81,8 +81,8 @@ jobs:
           file: ${{ matrix.service.file }}
           push: true
           build-args: |
-            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || vars.NEXT_PUBLIC_API_URL || 'https://apidev.equibiomedic.co' }}
-            NEXT_FRONTEND_URL=${{ secrets.NEXT_FRONTEND_URL || vars.NEXT_FRONTEND_URL || 'https://gm2dev.equibiomedic.co' }}
+            NEXT_PUBLIC_API_URL=https://apidev.equibiomedic.co
+            NEXT_FRONTEND_URL=https://gm2dev.equibiomedic.co
           tags: |
             ghcr.io/${{ steps.repository_owner.outputs.owner }}/gm2/${{ matrix.service.name }}:dev
             ghcr.io/${{ steps.repository_owner.outputs.owner }}/gm2/${{ matrix.service.name }}:dev-${{ github.sha }}
