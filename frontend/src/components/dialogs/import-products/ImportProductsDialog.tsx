@@ -109,10 +109,6 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     const user = userMethods.getUserLogin()
     return user?.customer?.id ? String(user.customer.id) : ''
   }, [])
-  const ownCustomerName = useMemo(() => {
-    const user = userMethods.getUserLogin()
-    return user?.customer?.name ? String(user.customer.name) : ''
-  }, [])
   const [defaultCustomerId, setDefaultCustomerId] = useState<string>(ownCustomerId)
 
   useEffect(() => {
@@ -592,7 +588,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                   Descargar plantilla
                 </Button>
 
-                {canChooseCustomer ? (
+                {canChooseCustomer && (
                   <TextField
                     select
                     required
@@ -610,14 +606,6 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                       </MenuItem>
                     ))}
                   </TextField>
-                ) : (
-                  <TextField
-                    size='small'
-                    disabled
-                    label='Cliente destino'
-                    value={ownCustomerName || customers.find(c => String(c.id) === ownCustomerId)?.name || 'Mi empresa'}
-                    sx={{ minWidth: 280 }}
-                  />
                 )}
               </Box>
 
