@@ -129,7 +129,6 @@ public class ProductImportService {
             if (t.getTypeDevice() != null) typeByName.put(normalize(t.getTypeDevice()), t);
         }
 
-        Map<Long, Boolean> hasContratoCache = new HashMap<>();
         Map<Long, Map<String, Product>> dbSerialMapByCustomer = new HashMap<>();
         Map<Long, Map<String, Product>> dbPlateMapByCustomer = new HashMap<>();
         Map<String, Integer> batchSerialSeen = new HashMap<>();
@@ -176,13 +175,6 @@ public class ProductImportService {
 
             if (resolvedCustomerId != null) {
                 normalized.put("customer", resolvedCustomerId);
-                boolean hasContrato = hasContratoCache.computeIfAbsent(
-                        resolvedCustomerId,
-                        cid -> contratoRepository.findByClienteId(cid).isPresent()
-                );
-                if (!hasContrato) {
-                    errors.put("customer", "El cliente seleccionado no tiene un contrato activo asociado.");
-                }
             }
 
             // 2. Primero detectar coincidencia con producto existente en BD o duplicado dentro del archivo

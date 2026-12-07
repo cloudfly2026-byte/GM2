@@ -19,8 +19,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -60,19 +62,27 @@ public class ProductService {
      */
     @Transactional
     public Product guardarProductoConContrato(Product producto, Long customerId) {
-        // Obtener el contrato asociado al cliente
-        Optional<Contrato> contratoOpt = contratoRepository.findByClienteId(customerId);
-        if (!contratoOpt.isPresent()) {
-            throw new RuntimeException("Contrato no encontrado para el cliente");
-        }
-
-        Contrato contrato = contratoOpt.get();
-
+        // Obtener el contrato asociado al cliente o crearlo automáticamente si aún no existe
+        Contrato contrato = contratoRepository.findByClienteId(customerId).orElseGet(() -> {
+            Customer customer = customerRepository.findById(customerId)
+                    .orElseThrow(() -> new RuntimeException("Cliente no encontrado con ID: " + customerId));
+            Contrato nuevoContrato = new Contrato();
+            nuevoContrato.setFechaInicio(LocalDate.now());
+            nuevoContrato.setFechaFinal(LocalDate.now().plusYears(1));
+            nuevoContrato.setDescripcionContrato("");
+            nuevoContrato.setEstado("1");
+            nuevoContrato.setCliente(customer);
+            nuevoContrato.setProductos(new HashSet<>());
+            return contratoRepository.save(nuevoContrato);
+        });
 
         // Guardar el producto
         Product productoGuardado = productRepository.save(producto);
 
         // Agregar el producto a la lista de productos del contrato
+        if (contrato.getProductos() == null) {
+            contrato.setProductos(new HashSet<>());
+        }
         contrato.getProductos().add(productoGuardado);
         contratoRepository.save(contrato); // Guardar el contrato con el producto asociado
 

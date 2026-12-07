@@ -364,4 +364,25 @@ class ProductImportServiceTest {
         assertEquals(1, retry.getCreatedCount());
         verify(productService, times(2)).guardarProductoConContrato(any(), eq(10L));
     }
+
+    @Test
+    @DisplayName("Permite importar para un cliente sin contrato previo (el contrato se crea automáticamente al guardar)")
+    void validate_allowsCustomerWithoutExistingContrato() {
+        when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
+        stubCommonCatalogs();
+        when(productRepository.findByCustomer(20L)).thenReturn(Collections.emptyList());
+
+        ProductImportRowRequest rowForB = validRow(2, "SER-B-001", "PL-B-001");
+        rowForB.setCustomer(null);
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setDefaultCustomerId(20L); // Hospital Sur sin contrato previo
+        req.setRows(List.of(rowForB));
+
+        ProductImportResponse res = importService.validate(req, "ingenieria");
+
+        assertEquals(1, res.getValidCount());
+        assertEquals(0, res.getErrorCount());
+        assertEquals("VALID", res.getRows().get(0).getStatus());
+    }
 }
