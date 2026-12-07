@@ -29,7 +29,7 @@ public class ProductImportService {
             .withResolverStyle(ResolverStyle.STRICT);
 
     private static final Set<String> IGNORED_IDENTIFIERS = Set.of(
-            "", "no aplica", "n/a", "na", "nt", "s/n", "sn", "-", "sin serie", "sin placa"
+            "", "0", "no aplica", "no registra", "n/a", "na", "nt", "s/n", "sn", "-", "sin serie", "sin placa"
     );
 
     private final ProductRepository productRepository;
@@ -178,47 +178,48 @@ public class ProductImportService {
                 }
             }
 
-            // 2. Campos de texto obligatorios
+            // 2. Campos obligatorios mínimos (Nombre); los demás son opcionales si el Excel no los incluye
             requireText(row.getProductName(), "productName", "El nombre es obligatorio.", errors);
-            requireText(row.getBrand(), "brand", "La marca es obligatoria.", errors);
-            requireText(row.getModel(), "model", "El modelo es obligatorio.", errors);
-            requireText(row.getProductCode(), "productCode", "El número de serie es obligatorio.", errors);
-            requireText(row.getLicensePlate(), "licensePlate", "La placa es obligatoria.", errors);
-            requireText(row.getLocation(), "location", "La sede es obligatoria.", errors);
-            requireText(row.getPlacement(), "placement", "La ubicación es obligatoria.", errors);
-            requireText(row.getInvimaRegister(), "invimaRegister", "El registro Invima es obligatorio.", errors);
-            requireText(row.getOrigin(), "origin", "La clasificación del riesgo es obligatoria.", errors);
-            requireText(row.getVoltage(), "voltage", "El voltaje es obligatorio.", errors);
-            requireText(row.getPower(), "power", "La potencia es obligatoria.", errors);
-            requireText(row.getFrequency(), "frequency", "La frecuencia es obligatoria.", errors);
-            requireText(row.getAmperage(), "amperage", "Los amperios son obligatorios.", errors);
-            requireText(row.getSupplier(), "supplier", "El proveedor es obligatorio.", errors);
-            requireText(row.getWarranty(), "warranty", "La garantía es obligatoria.", errors);
-            requireText(row.getManual(), "manual", "El manual de usuario es obligatorio.", errors);
 
-            // 3. Catálogos
-            Long typeDeviceId = resolveTypeDevice(row.getTypeDevice(), typeById, typeByName, errors);
+            // 3. Catálogos (opcionales si vienen vacíos; validación estricta si traen valor)
+            Long typeDeviceId = isNotBlank(row.getTypeDevice())
+                    ? resolveTypeDevice(row.getTypeDevice(), typeById, typeByName, errors)
+                    : null;
             if (typeDeviceId != null) normalized.put("typeDevice", typeDeviceId);
 
-            String classificationCode = resolveClassification(row.getClassification(), errors);
+            String classificationCode = isNotBlank(row.getClassification())
+                    ? resolveClassification(row.getClassification(), errors)
+                    : null;
             if (classificationCode != null) normalized.put("classification", classificationCode);
 
-            String statusCode = resolveStatus(row.getStatus(), errors);
+            String statusCode = isNotBlank(row.getStatus())
+                    ? resolveStatus(row.getStatus(), errors)
+                    : "2"; // Activo por defecto si no se especifica
             if (statusCode != null) normalized.put("status", statusCode);
 
-            String periodicityCode = resolvePeriodicity(row.getPeriodicity(), errors);
+            String periodicityCode = isNotBlank(row.getPeriodicity())
+                    ? resolvePeriodicity(row.getPeriodicity(), errors)
+                    : null;
             if (periodicityCode != null) normalized.put("periodicity", periodicityCode);
 
-            // 4. Fechas estrictas (YYYY-MM-DD o DD/MM/YYYY)
-            LocalDate purchaseDate = parseStrictDate(row.getPurchaseDate(), "purchaseDate", "Fecha de compra", errors);
-            LocalDate warrantyStartDate = parseStrictDate(row.getWarrantyStartDate(), "warrantyStartDate", "Fecha inicio garantía", errors);
-            LocalDate warrantyEndDate = parseStrictDate(row.getWarrantyEndDate(), "warrantyEndDate", "Fecha fin garantía", errors);
+            // 4. Fechas estrictas (opcionales si vienen vacías; si traen valor, YYYY-MM-DD o DD/MM/YYYY)
+            LocalDate purchaseDate = isNotBlank(row.getPurchaseDate())
+                    ? parseStrictDate(row.getPurchaseDate(), "purchaseDate", "Fecha de compra", errors)
+                    : null;
+            LocalDate warrantyStartDate = isNotBlank(row.getWarrantyStartDate())
+                    ? parseStrictDate(row.getWarrantyStartDate(), "warrantyStartDate", "Fecha inicio garantía", errors)
+                    : null;
+            LocalDate warrantyEndDate = isNotBlank(row.getWarrantyEndDate())
+                    ? parseStrictDate(row.getWarrantyEndDate(), "warrantyEndDate", "Fecha fin garantía", errors)
+                    : null;
             if (purchaseDate != null) normalized.put("purchaseDate", purchaseDate.toString());
             if (warrantyStartDate != null) normalized.put("warrantyStartDate", warrantyStartDate.toString());
             if (warrantyEndDate != null) normalized.put("warrantyEndDate", warrantyEndDate.toString());
 
-            // 5. Valor contable numérico
-            Long bookValue = parseBookValue(row.getBookValue(), errors);
+            // 5. Valor contable numérico (0 por defecto si viene vacío; si trae valor, validar número >= 0)
+            Long bookValue = isNotBlank(row.getBookValue())
+                    ? parseBookValue(row.getBookValue(), errors)
+                    : 0L;
             if (bookValue != null) normalized.put("bookValue", bookValue);
 
             // 6. Duplicados (CA14): Cliente+Serie (si serie real) o Cliente+Placa (si serie es NO APLICA y placa real)

@@ -54,10 +54,13 @@ test('CA10 y CA22: Excel personalizado sugiere relaciones con ejemplos y bloquea
   assert.equal(suggestions['productCode'], 'Serial')
   assert.equal(suggestions['licensePlate'], 'Placa Activo')
 
-  // Faltan campos obligatorios
-  const checkMissing = validateColumnMappings(suggestions, { requireCustomer: false })
+  // Un Excel personalizado con Nombre mapeado puede avanzar; si falta Nombre se bloquea
+  const checkPartialOk = validateColumnMappings(suggestions, { requireCustomer: false })
+  assert.equal(checkPartialOk.valid, true)
+
+  const checkMissing = validateColumnMappings({ ...suggestions, productName: '' }, { requireCustomer: false })
   assert.equal(checkMissing.valid, false)
-  assert.ok(checkMissing.missingRequired.length > 0)
+  assert.ok(checkMissing.missingRequired.some(f => f.key === 'productName'))
 
   // Asignación duplicada de la misma columna Excel a dos campos de GM2
   const checkDup = validateColumnMappings({ ...suggestions, model: 'Serial' }, { requireCustomer: false })

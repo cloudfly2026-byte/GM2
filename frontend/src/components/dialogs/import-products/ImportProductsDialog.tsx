@@ -136,8 +136,8 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
   )
 
   const mappingCheck = useMemo(
-    () => validateColumnMappings(mappings, { requireCustomer: canChooseCustomer && !defaultCustomerId }),
-    [mappings, canChooseCustomer, defaultCustomerId]
+    () => validateColumnMappings(mappings, { requireCustomer: false }),
+    [mappings]
   )
 
   const summary = useMemo(
@@ -583,6 +583,19 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                     />
                     <Button size='small' variant='outlined' onClick={() => setShowColumnRelation(true)}>
                       Relacionar columnas
+                    </Button>
+                    <Button
+                      size='small'
+                      variant='text'
+                      onClick={() =>
+                        setSelectedRows(prev =>
+                          prev.length === visibleRows.length ? [] : visibleRows.map(r => r.rowNumber)
+                        )
+                      }
+                    >
+                      {selectedRows.length === visibleRows.length && visibleRows.length > 0
+                        ? 'Quitar selección'
+                        : `Seleccionar todas (${visibleRows.length})`}
                     </Button>
                     <Button
                       variant='contained'

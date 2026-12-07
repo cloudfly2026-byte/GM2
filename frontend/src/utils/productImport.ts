@@ -20,32 +20,7 @@ export type ImportFieldDefinition = {
   synonyms: string[]
 }
 
-const REQUIRED_KEYS = new Set([
-  'productName',
-  'brand',
-  'model',
-  'productCode',
-  'licensePlate',
-  'location',
-  'placement',
-  'invimaRegister',
-  'origin',
-  'typeDevice',
-  'classification',
-  'status',
-  'voltage',
-  'power',
-  'frequency',
-  'amperage',
-  'purchaseDate',
-  'bookValue',
-  'supplier',
-  'warranty',
-  'warrantyStartDate',
-  'warrantyEndDate',
-  'manual',
-  'periodicity'
-])
+const REQUIRED_KEYS = new Set(['productName'])
 
 const FIELD_SYNONYMS: Record<string, string[]> = {
   productName: ['nombre', 'equipo', 'producto', 'nombre del equipo', 'nombre producto', 'descripcion'],
@@ -333,8 +308,8 @@ export async function parseProductsExcelWorkbook(
 
 export function isOfficialTemplateHeaders(headers: string[]): boolean {
   const normalizedSet = new Set(headers.map(normalizeHeader))
-  const requiredOfficial = IMPORT_FIELDS.filter(f => f.required)
-  return requiredOfficial.every(f => normalizedSet.has(normalizeHeader(f.label)))
+  const signatureLabels = ['Nombre', 'Marca', 'Modelo', 'Número de serie', 'Estado', 'Clasificación', 'Periodicidad']
+  return signatureLabels.every(label => normalizedSet.has(normalizeHeader(label)))
 }
 
 export function suggestColumnMappings(headers: string[]): Record<string, string> {
