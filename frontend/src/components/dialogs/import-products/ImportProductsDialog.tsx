@@ -142,10 +142,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     [workbook, selectedSheetName]
   )
 
-  const editableFields = useMemo(
-    () => IMPORT_FIELDS.filter(f => (canChooseCustomer ? true : f.key !== 'customer')),
-    [canChooseCustomer]
-  )
+  const editableFields = useMemo(() => IMPORT_FIELDS.filter(f => f.key !== 'customer'), [])
 
   // Mapa inverso: columna de Excel -> campo GM2 asignado (para la tabla limpia de relación)
   const fieldByExcelHeader = useMemo(() => {
@@ -172,14 +169,13 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
 
   const mappingCheck = useMemo(() => validateColumnMappings(mappings, { requireCustomer: false }), [mappings])
 
-  // En la tabla de revisión mostramos solo columnas relevantes (las del Excel + cliente si aplica + campos con error) salvo que activen "Ver todos los campos"
+  // En la tabla de revisión mostramos solo columnas relevantes (las del Excel + campos con error) salvo que activen "Ver todos los campos"
   const displayedFields = useMemo(() => {
     if (showAllFields) return editableFields
     const activeKeys = new Set<string>(['productName'])
     Object.entries(mappings).forEach(([k, v]) => {
-      if (v) activeKeys.add(k)
+      if (v && k !== 'customer') activeKeys.add(k)
     })
-    if (canChooseCustomer) activeKeys.add('customer')
     if (session) {
       session.rows.forEach(r => {
         Object.keys(r.errors || {}).forEach(k => activeKeys.add(k))
@@ -187,7 +183,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
       })
     }
     return editableFields.filter(f => activeKeys.has(f.key))
-  }, [showAllFields, editableFields, mappings, canChooseCustomer, session])
+  }, [showAllFields, editableFields, mappings, session])
 
   const summary = useMemo(
     () =>
@@ -222,6 +218,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     const official = isOfficialTemplateHeaders(sheet.headers)
     setIsOfficial(official)
     const suggested = suggestColumnMappings(sheet.headers)
+    delete suggested.customer
     setMappings(suggested)
     setShowColumnRelation(!official)
     setCommitResult(null)
@@ -229,8 +226,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     setEditingCell(null)
     setPage(0)
 
-    const effectiveCustomer = canChooseCustomer ? defaultCustomerId : ownCustomerId
-    const mappedRows = applyColumnMappings(sheet.rows, suggested, effectiveCustomer)
+    const mappedRows = applyColumnMappings(sheet.rows, suggested, '')
     setSession(createImportSession(mappedRows))
     setIdempotencyKey(makeIdempotencyKey())
   }
@@ -268,11 +264,14 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
           : ownCustomerId
             ? Number(ownCustomerId)
             : null,
-        rows: targetSession.rows.map(r => ({
-          rowNumber: r.rowNumber,
-          excluded: r.excluded,
-          ...r.data
-        }))
+        rows: targetSession.rows.map(r => {
+          const { customer: _ignoredCustomer, ...rowWithoutCustomer } = r.data
+          return {
+            rowNumber: r.rowNumber,
+            excluded: r.excluded,
+            ...rowWithoutCustomer
+          }
+        })
       }
       const res = await axiosInstance.post<BackendImportResponse>(`${API_BASE_URL}/products/import/validate`, payload)
       setSession(current => (current ? applyValidationResponse(current, res.data, requestVersion) : current))
@@ -287,8 +286,9 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
   const handleApplyMappings = () => {
     if (!selectedSheet) return
     const apply = () => {
-      const effectiveCustomer = canChooseCustomer ? defaultCustomerId : ownCustomerId
-      const mapped = applyColumnMappings(selectedSheet.rows, mappings, effectiveCustomer)
+      const sanitizedMappings = { ...mappings }
+      delete sanitizedMappings.customer
+      const mapped = applyColumnMappings(selectedSheet.rows, sanitizedMappings, '')
       const nextSession = createImportSession(mapped)
       setSession(nextSession)
       setSelectedRows([])
@@ -322,11 +322,14 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
           : ownCustomerId
             ? Number(ownCustomerId)
             : null,
-        rows: session.rows.map(r => ({
-          rowNumber: r.rowNumber,
-          excluded: r.excluded,
-          ...r.data
-        }))
+        rows: session.rows.map(r => {
+          const { customer: _ignoredCustomer, ...rowWithoutCustomer } = r.data
+          return {
+            rowNumber: r.rowNumber,
+            excluded: r.excluded,
+            ...rowWithoutCustomer
+          }
+        })
       }
       const res = await axiosInstance.post<BackendImportResponse>(`${API_BASE_URL}/products/import/commit`, payload)
       setCommitResult(res.data)
@@ -591,11 +594,14 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                     select
                     required
                     size='small'
-                    label='Cliente destino para este archivo *'
+                    label='Cliente destino para este archivo'
                     value={defaultCustomerId}
                     error={!defaultCustomerId}
                     helperText={!defaultCustomerId ? 'Selecciona un cliente destino' : undefined}
-                    onChange={e => setDefaultCustomerId(e.target.value)}
+                    onChange={e => {
+                      setDefaultCustomerId(e.target.value)
+                      setSession(curr => (curr ? { ...curr, validatedVersion: null } : curr))
+                    }}
                     sx={{ minWidth: 280 }}
                   >
                     {customers.map(c => (
@@ -831,6 +837,12 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                       </Button>
                     </Box>
                   </Box>
+
+                  {/* Error de cliente destino (p.ej. sin contrato activo) */}
+                  {(() => {
+                    const customerErr = session.rows.find(r => !r.excluded && r.errors?.customer)?.errors?.customer
+                    return customerErr ? <Alert severity='error'>{customerErr}</Alert> : null
+                  })()}
 
                   {/* Barra de corrección común (CA24) */}
                   {selectedRows.length > 0 && (
