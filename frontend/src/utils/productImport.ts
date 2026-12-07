@@ -164,6 +164,75 @@ export async function buildProductsImportTemplateWorkbook(
     }
   })
 
+  // Hoja 2: Catálogos para listas desplegables reales de Excel (sin que el usuario deba saber IDs)
+  const catalogs = wb.addWorksheet('Catalogos')
+  catalogs.columns = [
+    { header: 'Tipo de dispositivo', key: 'typeDevice', width: 32 },
+    { header: 'Clasificación', key: 'classification', width: 18 },
+    { header: 'Estado', key: 'status', width: 16 },
+    { header: 'Periodicidad', key: 'periodicity', width: 16 },
+    { header: 'Cliente', key: 'customer', width: 32 }
+  ]
+  catalogs.getRow(1).font = { bold: true }
+
+  const typeDeviceNames =
+    options.typeDevices && options.typeDevices.length > 0
+      ? options.typeDevices.map(t => String(t.typeDevice).trim()).filter(Boolean)
+      : ['Monitor de signos vitales', 'Bomba de infusión', 'Otros']
+  const classificationNames = productClassifications.map(c => c.name)
+  const statusNames = productStatuses.map(s => s.name)
+  const periodicityNames = productPeriodicities.map(p => p.name)
+  const customerNames =
+    options.customers && options.customers.length > 0
+      ? options.customers.map(c => String(c.name).trim()).filter(Boolean)
+      : []
+
+  const maxCatalogRows = Math.max(
+    typeDeviceNames.length,
+    classificationNames.length,
+    statusNames.length,
+    periodicityNames.length,
+    customerNames.length
+  )
+
+  for (let i = 0; i < maxCatalogRows; i++) {
+    catalogs.addRow({
+      typeDevice: typeDeviceNames[i] ?? '',
+      classification: classificationNames[i] ?? '',
+      status: statusNames[i] ?? '',
+      periodicity: periodicityNames[i] ?? '',
+      customer: customerNames[i] ?? ''
+    })
+  }
+
+  // Aplicar desplegables (Data Validation) en la hoja Productos (filas 2 a 1001)
+  const validationFormulaByKey: Record<string, string> = {}
+  if (typeDeviceNames.length > 0) validationFormulaByKey.typeDevice = `=Catalogos!$A$2:$A$${typeDeviceNames.length + 1}`
+  if (classificationNames.length > 0)
+    validationFormulaByKey.classification = `=Catalogos!$B$2:$B$${classificationNames.length + 1}`
+  if (statusNames.length > 0) validationFormulaByKey.status = `=Catalogos!$C$2:$C$${statusNames.length + 1}`
+  if (periodicityNames.length > 0)
+    validationFormulaByKey.periodicity = `=Catalogos!$D$2:$D$${periodicityNames.length + 1}`
+  if (options.includeCustomer && customerNames.length > 0)
+    validationFormulaByKey.customer = `=Catalogos!$E$2:$E$${customerNames.length + 1}`
+
+  fields.forEach((field, idx) => {
+    const formula = validationFormulaByKey[field.key]
+    if (!formula) return
+    const colNumber = idx + 1
+    for (let rowIdx = 2; rowIdx <= MAX_IMPORT_ROWS + 1; rowIdx++) {
+      sheet.getCell(rowIdx, colNumber).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: [formula],
+        showErrorMessage: true,
+        errorStyle: 'warning',
+        errorTitle: 'Valor no listado',
+        error: `Seleccione un valor válido de la lista para "${field.label}".`
+      }
+    }
+  })
+
   const guide = wb.addWorksheet('Instrucciones')
   guide.columns = [
     { header: 'Campo', key: 'field', width: 28 },

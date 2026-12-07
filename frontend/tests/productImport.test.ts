@@ -17,19 +17,37 @@ import {
   getImportSummary
 } from '../src/utils/productImport'
 
-test('CA09: genera plantilla XLSX con hoja Productos, hoja Instrucciones y catálogo permitido, y la reconoce automáticamente', async () => {
+test('CA09: genera plantilla XLSX con hoja Productos, hoja Catalogos con desplegables y hoja Instrucciones, y la reconoce automáticamente', async () => {
   const buffer = await buildProductsImportTemplateWorkbook({
     includeCustomer: true,
-    typeDevices: [{ id: 5, typeDevice: 'Monitor de signos vitales' }],
+    typeDevices: [
+      { id: 5, typeDevice: 'Monitor de signos vitales' },
+      { id: 6, typeDevice: 'Fonendoscopio' }
+    ],
     customers: [{ id: 10, name: 'Clinica Norte' }]
   })
 
   const parsed = await parseProductsExcelWorkbook(buffer, 'plantilla.xlsx')
-  assert.equal(parsed.sheets.length, 2)
+  assert.equal(parsed.sheets.length, 3)
   assert.equal(parsed.sheets[0].name, 'Productos')
-  assert.equal(parsed.sheets[1].name, 'Instrucciones')
+  assert.equal(parsed.sheets[1].name, 'Catalogos')
+  assert.equal(parsed.sheets[2].name, 'Instrucciones')
   assert.equal(isOfficialTemplateHeaders(parsed.sheets[0].headers), true)
   assert.ok(parsed.sheets[0].rows.length >= 1)
+
+  // Verificar que los desplegables nativos de Excel apuntan a la hoja Catalogos
+  const wb = new ExcelJS.Workbook()
+  await wb.xlsx.load(buffer)
+  const prodSheet = wb.getWorksheet('Productos')!
+  const headerVals = (prodSheet.getRow(1).values as unknown[]).slice(1)
+  const statusCol = headerVals.indexOf('Estado') + 1
+  const typeCol = headerVals.indexOf('Tipo de dispositivo') + 1
+  const customerCol = headerVals.indexOf('Cliente') + 1
+
+  assert.equal(prodSheet.getCell(2, statusCol).dataValidation?.type, 'list')
+  assert.equal(prodSheet.getCell(2, statusCol).dataValidation?.formulae?.[0], '=Catalogos!$C$2:$C$3')
+  assert.equal(prodSheet.getCell(2, typeCol).dataValidation?.formulae?.[0], '=Catalogos!$A$2:$A$3')
+  assert.equal(prodSheet.getCell(2, customerCol).dataValidation?.formulae?.[0], '=Catalogos!$E$2:$E$2')
 })
 
 test('CA10 y CA22: Excel personalizado sugiere relaciones con ejemplos y bloquea obligatorios faltantes o duplicados', async () => {
