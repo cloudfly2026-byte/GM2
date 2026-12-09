@@ -239,6 +239,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
         columnHelper.accessor(field.key as keyof ProductTypeWithAction, {
           id: field.key,
           header: field.label,
+          enableHiding: field.key !== 'productName',
           sortingFn: (rowA, rowB, columnId) =>
             compareProductValues(columnId, rowA.getValue(columnId), rowB.getValue(columnId), formatContext),
           filterFn: (row, columnId, filterValue) =>
@@ -356,7 +357,13 @@ const ProductsListTable = ({ reload, tableData }: any) => {
       globalFilter,
       sorting: preferences.sorting,
       columnFilters: preferences.columnFilters,
-      columnVisibility: { ...defaultVisibility, ...preferences.columnVisibility, select: true, action: true }
+      columnVisibility: {
+        ...defaultVisibility,
+        ...preferences.columnVisibility,
+        select: true,
+        action: true,
+        productName: true
+      }
     },
     initialState: {
       pagination: {
@@ -376,11 +383,16 @@ const ProductsListTable = ({ reload, tableData }: any) => {
           : value) as typeof previous.columnFilters
       })),
     onColumnVisibilityChange: value =>
-      setPreferences(previous => ({
-        ...previous,
-        columnVisibility:
-          typeof value === 'function' ? value({ ...defaultVisibility, ...previous.columnVisibility }) : value
-      })),
+      setPreferences(previous => {
+        const nextVisibility =
+          typeof value === 'function'
+            ? value({ ...defaultVisibility, ...previous.columnVisibility, productName: true })
+            : value
+        return {
+          ...previous,
+          columnVisibility: { ...nextVisibility, productName: true }
+        }
+      }),
     enableRowSelection: true,
     globalFilterFn: fuzzyFilter,
     onRowSelectionChange: setRowSelection,

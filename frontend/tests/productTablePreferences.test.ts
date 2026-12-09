@@ -42,3 +42,12 @@ test('almacenamiento no disponible y usuario anónimo no rompen la consulta', ()
   readProductPreferences(anonymous, '')
   saveProductPreferences(anonymous, '', emptyProductPreferences())
 })
+
+test('la columna productName siempre permanece visible aunque estuviera oculta en preferencias guardadas', () => {
+  const storage = memory()
+  const saved = { ...emptyProductPreferences(), columnVisibility: { productName: false, brand: false } }
+  saveProductPreferences(storage, 'ana', saved)
+  const restored = readProductPreferences(storage, 'ana')
+  assert.equal(restored.columnVisibility.productName, true)
+  assert.equal(restored.columnVisibility.brand, false)
+})

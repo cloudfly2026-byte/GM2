@@ -21,6 +21,7 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [section, setSection] = useState<'menu' | 'columns' | 'filter'>('menu')
   const columns = table.getAllLeafColumns().filter(item => !['select', 'action'].includes(item.id))
+  const hideableColumns = columns.filter(item => item.getCanHide())
   const allVisible = columns.every(item => item.getIsVisible())
   const filter = column.getFilterValue() as ProductFilter | undefined
   const field = getProductField(column.id)
@@ -118,28 +119,36 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
                   <Checkbox
                     size='small'
                     checked={allVisible}
-                    indeterminate={!allVisible && columns.some(item => item.getIsVisible())}
+                    indeterminate={!allVisible && hideableColumns.some(item => item.getIsVisible())}
                     onChange={(_, checked) =>
-                      table.setColumnVisibility(Object.fromEntries(columns.map(item => [item.id, checked])))
+                      table.setColumnVisibility(
+                        Object.fromEntries(columns.map(item => [item.id, item.getCanHide() ? checked : true]))
+                      )
                     }
                   />
                 }
               />
               <Divider sx={{ my: 0.5 }} />
-              {columns.map(item => (
-                <FormControlLabel
-                  key={item.id}
-                  sx={{ display: 'flex', m: 0 }}
-                  label={getProductField(item.id)?.label ?? String(item.columnDef.header)}
-                  control={
-                    <Checkbox
-                      size='small'
-                      checked={item.getIsVisible()}
-                      onChange={(_, checked) => item.toggleVisibility(checked)}
-                    />
-                  }
-                />
-              ))}
+              {columns.map(item => {
+                const canHide = item.getCanHide()
+                return (
+                  <FormControlLabel
+                    key={item.id}
+                    sx={{ display: 'flex', m: 0 }}
+                    label={`${getProductField(item.id)?.label ?? String(item.columnDef.header)}${canHide ? '' : ' (fija)'}`}
+                    control={
+                      <Checkbox
+                        size='small'
+                        disabled={!canHide}
+                        checked={canHide ? item.getIsVisible() : true}
+                        onChange={(_, checked) => {
+                          if (canHide) item.toggleVisibility(checked)
+                        }}
+                      />
+                    }
+                  />
+                )
+              })}
             </Box>
           )}
 

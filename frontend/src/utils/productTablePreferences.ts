@@ -22,7 +22,11 @@ export function readProductPreferences(storage: Pick<Storage, 'getItem'>, user: 
     if (!Array.isArray(saved.sorting) || !saved.sorting.every(item => object(item) && typeof item.id === 'string' && typeof item.desc === 'boolean')) return defaults
     if (!object(saved.columnVisibility) || !Object.values(saved.columnVisibility).every(value => typeof value === 'boolean')) return defaults
     if (!Array.isArray(saved.columnFilters) || !saved.columnFilters.every(item => object(item) && typeof item.id === 'string' && object(item.value) && ['contains', 'equals', 'gte', 'lte', 'between'].includes(item.value.operator) && typeof item.value.value === 'string' && (item.value.to === undefined || typeof item.value.to === 'string'))) return defaults
-    return { globalFilter: saved.globalFilter, status: saved.status, customer: saved.customer, sorting: saved.sorting, columnVisibility: saved.columnVisibility, columnFilters: saved.columnFilters }
+    const columnVisibility =
+      saved.columnVisibility.productName === false
+        ? { ...saved.columnVisibility, productName: true }
+        : saved.columnVisibility
+    return { globalFilter: saved.globalFilter, status: saved.status, customer: saved.customer, sorting: saved.sorting, columnVisibility, columnFilters: saved.columnFilters }
   } catch { return defaults }
 }
 
