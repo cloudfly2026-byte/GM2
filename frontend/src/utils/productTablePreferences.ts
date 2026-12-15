@@ -21,7 +21,7 @@ export function readProductPreferences(storage: Pick<Storage, 'getItem'>, user: 
     if (typeof saved.globalFilter !== 'string' || typeof saved.status !== 'string' || typeof saved.customer !== 'string') return defaults
     if (!Array.isArray(saved.sorting) || !saved.sorting.every(item => object(item) && typeof item.id === 'string' && typeof item.desc === 'boolean')) return defaults
     if (!object(saved.columnVisibility) || !Object.values(saved.columnVisibility).every(value => typeof value === 'boolean')) return defaults
-    if (!Array.isArray(saved.columnFilters) || !saved.columnFilters.every(item => object(item) && typeof item.id === 'string' && object(item.value) && ['contains', 'equals', 'gte', 'lte', 'between'].includes(item.value.operator) && typeof item.value.value === 'string' && (item.value.to === undefined || typeof item.value.to === 'string'))) return defaults
+    if (!Array.isArray(saved.columnFilters) || !saved.columnFilters.every(item => object(item) && typeof item.id === 'string' && object(item.value) && ['contains', 'equals', 'gte', 'lte', 'between', 'in'].includes(item.value.operator) && typeof item.value.value === 'string' && (item.value.to === undefined || typeof item.value.to === 'string') && (item.value.values === undefined || (Array.isArray(item.value.values) && item.value.values.every((v: unknown) => typeof v === 'string'))))) return defaults
     const columnVisibility =
       saved.columnVisibility.productName === false
         ? { ...saved.columnVisibility, productName: true }

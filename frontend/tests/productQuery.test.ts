@@ -29,3 +29,11 @@ test('igualdad de catálogo admite identificadores numéricos y texto', () => {
 test('un filtro sin valor no descarta registros', () => {
   assert.equal(matchesProductFilter(null, { operator: 'contains', value: '' }), true)
 })
+
+test('el filtro multi-ítem (in) admite varios valores ignorando mayúsculas y acentos', () => {
+  const filter = { operator: 'in' as const, value: '', values: ['MINDRAY', 'Welch Allyn'] }
+  assert.equal(matchesProductFilter('Mindray', filter), true)
+  assert.equal(matchesProductFilter('WELCH ALLYN', filter), true)
+  assert.equal(matchesProductFilter('Pulmo-Med', filter), false)
+  assert.equal(matchesProductFilter('Cualquiera', { operator: 'in', value: '', values: [] }), true)
+})

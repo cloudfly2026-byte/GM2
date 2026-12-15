@@ -67,13 +67,6 @@ export const IMPORT_FIELDS: ImportFieldDefinition[] = [
     type: 'text',
     required: false,
     synonyms: FIELD_SYNONYMS.datosMetrologicos
-  },
-  {
-    key: 'customer',
-    label: 'Cliente',
-    type: 'catalog',
-    required: false,
-    synonyms: FIELD_SYNONYMS.customer
   }
 ]
 

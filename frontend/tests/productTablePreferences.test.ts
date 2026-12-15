@@ -51,3 +51,24 @@ test('la columna productName siempre permanece visible aunque estuviera oculta e
   assert.equal(restored.columnVisibility.productName, true)
   assert.equal(restored.columnVisibility.brand, false)
 })
+
+test('persiste filtros multi-ítem (in) e ignora valores inválidos en arreglo values', () => {
+  const storage = memory()
+  const state = {
+    ...emptyProductPreferences(),
+    columnFilters: [{ id: 'brand', value: { operator: 'in' as const, value: '', values: ['Mindray', 'Welch Allyn'] } }]
+  }
+  saveProductPreferences(storage, 'ana', state)
+  assert.deepEqual(readProductPreferences(storage, 'ana'), state)
+
+  const corrupted = JSON.stringify({
+    version: 1,
+    globalFilter: '',
+    status: '0',
+    customer: '',
+    sorting: [],
+    columnVisibility: {},
+    columnFilters: [{ id: 'brand', value: { operator: 'in', value: '', values: [123] } }]
+  })
+  assert.deepEqual(readProductPreferences({ getItem: () => corrupted }, 'ana'), emptyProductPreferences())
+})

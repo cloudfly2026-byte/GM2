@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Box,
   Button,
@@ -15,11 +15,28 @@ import {
 } from '@mui/material'
 import type { Column, Table } from '@tanstack/react-table'
 import type { ProductFilter } from '@/utils/productQuery'
-import { getProductField } from '@/utils/productFields'
+import { formatProductFieldValue, getProductField, type ProductFieldFormatContext } from '@/utils/productFields'
 
-export default function ProductColumnMenu({ table, column }: { table: Table<any>; column: Column<any> }) {
+const normalizeText = (value: unknown) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase()
+    .trim()
+
+export default function ProductColumnMenu({
+  table,
+  column,
+  formatContext
+}: {
+  table: Table<any>
+  column: Column<any>
+  formatContext?: ProductFieldFormatContext
+}) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [section, setSection] = useState<'menu' | 'columns' | 'filter'>('menu')
+  const [localOperator, setLocalOperator] = useState<ProductFilter['operator'] | null>(null)
+  const [listSearch, setListSearch] = useState('')
   const columns = table.getAllLeafColumns().filter(item => !['select', 'action'].includes(item.id))
   const hideableColumns = columns.filter(item => item.getCanHide())
   const allVisible = columns.every(item => item.getIsVisible())
@@ -27,7 +44,51 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
   const field = getProductField(column.id)
   const label = field?.label ?? String(column.columnDef.header)
   const inputType = field?.type === 'number' ? 'number' : field?.type === 'date' ? 'date' : 'text'
-  const setFilter = (value: ProductFilter) => column.setFilterValue(value)
+  const defaultOperator: ProductFilter['operator'] = inputType === 'text' ? 'contains' : 'gte'
+  const activeOperator: ProductFilter['operator'] = localOperator ?? filter?.operator ?? defaultOperator
+  const setFilter = (value: ProductFilter | undefined) => column.setFilterValue(value)
+
+  const uniqueItems = useMemo(() => {
+    if (section !== 'filter' || activeOperator !== 'in') return []
+    const byNorm = new Map<string, string>()
+    table.getCoreRowModel().flatRows.forEach(row => {
+      const raw = row.getValue(column.id)
+      const display = formatProductFieldValue(column.id, raw, formatContext).trim()
+      const norm = normalizeText(display)
+      if (!byNorm.has(norm)) byNorm.set(norm, display)
+    })
+    return Array.from(byNorm.values()).sort((a, b) => {
+      if (a === '' && b !== '') return 1
+      if (b === '' && a !== '') return -1
+      return a.localeCompare(b, 'es', { numeric: true })
+    })
+  }, [section, activeOperator, table, column, formatContext])
+
+  const filteredChecklistItems = useMemo(() => {
+    const needle = normalizeText(listSearch)
+    if (!needle) return uniqueItems
+    return uniqueItems.filter(item => normalizeText(item || '(Vacío)').includes(needle))
+  }, [uniqueItems, listSearch])
+
+  const selectedListValues = useMemo(
+    () => (filter?.operator === 'in' && Array.isArray(filter.values) ? filter.values : []),
+    [filter]
+  )
+  const selectedNormSet = useMemo(() => new Set(selectedListValues.map(normalizeText)), [selectedListValues])
+
+  const toggleMultiItem = (itemValue: string) => {
+    const norm = normalizeText(itemValue)
+    const exists = selectedNormSet.has(norm)
+    const nextValues = exists
+      ? selectedListValues.filter(v => normalizeText(v) !== norm)
+      : [...selectedListValues, itemValue]
+
+    if (nextValues.length === 0) {
+      setFilter(undefined)
+    } else {
+      setFilter({ operator: 'in', value: '', values: nextValues })
+    }
+  }
 
   return (
     <>
@@ -40,6 +101,8 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
           event.stopPropagation()
           setAnchor(event.currentTarget)
           setSection('menu')
+          setLocalOperator(filter?.operator ?? null)
+          setListSearch('')
         }}
       >
         <i className={column.getIsFiltered() ? 'tabler-filter text-base' : 'tabler-dots-vertical text-base'} />
@@ -89,7 +152,13 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
                 </MenuItem>
               )}
               <Divider sx={{ my: 1 }} />
-              <MenuItem onClick={() => setSection('filter')}>
+              <MenuItem
+                onClick={() => {
+                  setLocalOperator(filter?.operator ?? null)
+                  setListSearch('')
+                  setSection('filter')
+                }}
+              >
                 <i className='tabler-filter mr-2 text-base' />
                 Filtrar
               </MenuItem>
@@ -158,24 +227,36 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
                 select
                 label='Condición'
                 size='small'
-                value={filter?.operator || (inputType === 'text' ? 'contains' : 'gte')}
-                onChange={event =>
-                  setFilter({
-                    ...filter,
-                    operator: event.target.value as ProductFilter['operator'],
-                    value: filter?.value || ''
-                  })
-                }
+                value={activeOperator}
+                onChange={event => {
+                  const nextOp = event.target.value as ProductFilter['operator']
+                  setLocalOperator(nextOp)
+                  if (nextOp === 'in') {
+                    setFilter(
+                      selectedListValues.length > 0
+                        ? { operator: 'in', value: '', values: selectedListValues }
+                        : undefined
+                    )
+                  } else {
+                    setFilter({
+                      operator: nextOp,
+                      value: filter?.operator === 'in' ? '' : (filter?.value || ''),
+                      to: nextOp === 'between' ? filter?.to : undefined
+                    })
+                  }
+                }}
               >
                 {(inputType === 'text'
                   ? [
                       ['contains', 'Contiene'],
-                      ['equals', 'Es igual a']
+                      ['equals', 'Es igual a'],
+                      ['in', 'Varios ítems (lista)']
                     ]
                   : [
                       ['gte', 'Desde / mayor o igual'],
                       ['lte', 'Hasta / menor o igual'],
-                      ['between', 'Entre']
+                      ['between', 'Entre'],
+                      ['in', 'Varios ítems (lista)']
                     ]
                 ).map(([value, text]) => (
                   <MenuItem key={value} value={value}>
@@ -184,37 +265,103 @@ export default function ProductColumnMenu({ table, column }: { table: Table<any>
                 ))}
               </TextField>
 
-              <TextField
-                label='Valor'
-                type={inputType}
-                size='small'
-                InputLabelProps={{ shrink: true }}
-                value={filter?.value || ''}
-                onChange={event =>
-                  setFilter({
-                    operator: filter?.operator || (inputType === 'text' ? 'contains' : 'gte'),
-                    ...filter,
-                    value: event.target.value
-                  })
-                }
-              />
+              {activeOperator === 'in' ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <TextField
+                    size='small'
+                    placeholder='Buscar ítem...'
+                    value={listSearch}
+                    onChange={e => setListSearch(e.target.value)}
+                  />
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Button
+                      size='small'
+                      onClick={() => {
+                        const merged = new Map<string, string>()
+                        selectedListValues.forEach(v => merged.set(normalizeText(v), v))
+                        filteredChecklistItems.forEach(v => merged.set(normalizeText(v), v))
+                        const next = Array.from(merged.values())
+                        setFilter(next.length > 0 ? { operator: 'in', value: '', values: next } : undefined)
+                      }}
+                    >
+                      Marcar visibles
+                    </Button>
+                    <Button size='small' color='secondary' onClick={() => setFilter(undefined)}>
+                      Quitar todos
+                    </Button>
+                  </Box>
+                  <Box sx={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', pl: 0.5 }}>
+                    {filteredChecklistItems.length === 0 ? (
+                      <Typography variant='caption' color='text.secondary' sx={{ py: 1 }}>
+                        Sin valores disponibles
+                      </Typography>
+                    ) : (
+                      filteredChecklistItems.map(itemVal => (
+                        <FormControlLabel
+                          key={itemVal || '__empty__'}
+                          sx={{ m: 0 }}
+                          control={
+                            <Checkbox
+                              size='small'
+                              checked={selectedNormSet.has(normalizeText(itemVal))}
+                              onChange={() => toggleMultiItem(itemVal)}
+                            />
+                          }
+                          label={
+                            <Typography variant='body2' noWrap title={itemVal || '(Vacío)'}>
+                              {itemVal || '(Vacío)'}
+                            </Typography>
+                          }
+                        />
+                      ))
+                    )}
+                  </Box>
+                </Box>
+              ) : (
+                <>
+                  <TextField
+                    label='Valor'
+                    type={inputType}
+                    size='small'
+                    InputLabelProps={{ shrink: true }}
+                    value={filter?.operator === 'in' ? '' : (filter?.value || '')}
+                    onChange={event =>
+                      setFilter({
+                        operator: activeOperator,
+                        value: event.target.value,
+                        to: activeOperator === 'between' ? filter?.to : undefined
+                      })
+                    }
+                  />
 
-              {filter?.operator === 'between' && (
-                <TextField
-                  label='Hasta'
-                  type={inputType}
-                  size='small'
-                  InputLabelProps={{ shrink: true }}
-                  value={filter.to || ''}
-                  onChange={event => setFilter({ ...filter, to: event.target.value })}
-                />
+                  {activeOperator === 'between' && (
+                    <TextField
+                      label='Hasta'
+                      type={inputType}
+                      size='small'
+                      InputLabelProps={{ shrink: true }}
+                      value={filter?.to || ''}
+                      onChange={event =>
+                        setFilter({
+                          operator: 'between',
+                          value: filter?.value || '',
+                          to: event.target.value
+                        })
+                      }
+                    />
+                  )}
+                </>
               )}
 
               <Button
                 size='small'
                 variant='tonal'
                 color='secondary'
-                onClick={() => column.setFilterValue(undefined)}
+                onClick={() => {
+                  setLocalOperator(null)
+                  setListSearch('')
+                  setFilter(undefined)
+                }}
               >
                 Limpiar filtro
               </Button>

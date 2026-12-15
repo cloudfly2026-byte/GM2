@@ -1,12 +1,19 @@
 export type ProductFilter = {
-  operator: 'contains' | 'equals' | 'gte' | 'lte' | 'between'
+  operator: 'contains' | 'equals' | 'gte' | 'lte' | 'between' | 'in'
   value: string
   to?: string
+  values?: string[]
 }
 
 const normalize = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim()
 
 export function matchesProductFilter(value: unknown, filter: ProductFilter, type: 'text' | 'number' | 'date' = 'text'): boolean {
+  if (filter.operator === 'in') {
+    if (!Array.isArray(filter.values) || filter.values.length === 0) return true
+    const actualNorm = normalize(value)
+    return filter.values.some(item => normalize(item) === actualNorm)
+  }
+
   if (!filter.value && !filter.to) return true
   if (value == null || String(value).trim() === '') return false
 

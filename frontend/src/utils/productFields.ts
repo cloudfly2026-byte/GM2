@@ -13,6 +13,7 @@ export type ProductFieldDefinition = {
 
 export type ProductFieldFormatContext = {
   typeDeviceMap?: Record<string, string>
+  customerMap?: Record<string, string>
 }
 
 export const productStatuses = [
@@ -37,6 +38,7 @@ export const PRODUCT_FIELDS: ProductFieldDefinition[] = [
   { key: 'typeDevice', label: 'Tipo de dispositivo', type: 'catalog', defaultVisible: false },
   { key: 'productClass', label: 'Clase', type: 'text', defaultVisible: false },
   { key: 'classification', label: 'Clasificación', type: 'catalog', defaultVisible: false },
+  { key: 'customer', label: 'Cliente', type: 'catalog', defaultVisible: false },
   { key: 'status', label: 'Estado', type: 'catalog', defaultVisible: false },
   { key: 'voltage', label: 'Voltaje', type: 'text', defaultVisible: false },
   { key: 'power', label: 'Potencia', type: 'text', defaultVisible: false },
@@ -84,6 +86,12 @@ export function formatProductFieldValue(
     if (value == null || value === '' || String(value) === '0') return ''
     const raw = String(value)
     return context?.typeDeviceMap?.[raw] ?? raw
+  }
+
+  if (key === 'customer') {
+    if (value == null || value === '' || String(value) === '0') return ''
+    const raw = String(value)
+    return context?.customerMap?.[raw] ?? raw
   }
 
   if (value == null) return ''

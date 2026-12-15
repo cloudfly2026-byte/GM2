@@ -44,6 +44,8 @@ test('los catálogos muestran etiquetas legibles en lugar de códigos crudos', (
   assert.equal(formatProductFieldValue('periodicity', '12'), '12 Meses')
   assert.equal(formatProductFieldValue('typeDevice', 5, { typeDeviceMap: { '5': 'Monitor de signos vitales' } }), 'Monitor de signos vitales')
   assert.equal(formatProductFieldValue('typeDevice', 'Bomba de infusión'), 'Bomba de infusión')
+  assert.equal(formatProductFieldValue('customer', 10, { customerMap: { '10': 'Clinica Norte' } }), 'Clinica Norte')
+  assert.equal(matchesProductFieldFilter('customer', 10, { operator: 'in', value: '', values: ['Clinica Norte', 'Hospital Sur'] }, { customerMap: { '10': 'Clinica Norte' } }), true)
 })
 
 test('el ordenamiento compara números, fechas y etiquetas de catálogo correctamente', () => {

@@ -150,7 +150,9 @@ const ProductsListTable = ({ reload, tableData }: any) => {
   const [data, setData] = useState([...tableData].sort((a: any, b: any) => b.id - a.id))
   const [filteredData, setFilteredData] = useState(data)
   const [typeDeviceMap, setTypeDeviceMap] = useState<Record<string, string>>({})
+  const [customerMap, setCustomerMap] = useState<Record<string, string>>({})
   const { preferences, setPreferences, preferencesReady } = useProductPreferences()
+  const isGlobalRole = Boolean(userMethods.isRole('SUPERADMIN') || userMethods.isRole('BIOMEDICAL'))
   const globalFilter = preferences.globalFilter
   const setGlobalFilter = (value: any) =>
     setPreferences(previous => ({
@@ -167,21 +169,30 @@ const ProductsListTable = ({ reload, tableData }: any) => {
 
   useEffect(() => {
     let active = true
-    axiosInstance
-      .get(`${API_BASE_URL}/type-device`)
-      .then(res => {
-        if (!active || !Array.isArray(res.data)) return
+    Promise.all([
+      axiosInstance.get(`${API_BASE_URL}/type-device`).catch(() => ({ data: [] })),
+      axiosInstance.get(`${API_BASE_URL}/customers`).catch(() => ({ data: [] }))
+    ]).then(([tdRes, custRes]) => {
+      if (!active) return
+      if (Array.isArray(tdRes.data)) {
         const map: Record<string, string> = {}
-        res.data.forEach((item: any) => {
+        tdRes.data.forEach((item: any) => {
           if (item?.id != null && item?.typeDevice) {
             map[String(item.id)] = String(item.typeDevice)
           }
         })
         setTypeDeviceMap(map)
-      })
-      .catch(() => {
-        /* Fallback al valor crudo si no se puede cargar el catálogo. */
-      })
+      }
+      if (Array.isArray(custRes.data)) {
+        const cMap: Record<string, string> = {}
+        custRes.data.forEach((item: any) => {
+          if (item?.id != null && item?.name) {
+            cMap[String(item.id)] = String(item.name)
+          }
+        })
+        setCustomerMap(cMap)
+      }
+    })
     return () => {
       active = false
     }
@@ -198,14 +209,19 @@ const ProductsListTable = ({ reload, tableData }: any) => {
     }
   }
 
-  const formatContext = useMemo(() => ({ typeDeviceMap }), [typeDeviceMap])
+  const formatContext = useMemo(() => ({ typeDeviceMap, customerMap }), [typeDeviceMap, customerMap])
   const defaultVisibility = useMemo(
     () => ({
       ...getDefaultProductColumnVisibility(),
+      customer: isGlobalRole,
       select: true,
       action: true
     }),
-    []
+    [isGlobalRole]
+  )
+  const visibleFields = useMemo(
+    () => (isGlobalRole ? PRODUCT_FIELDS : PRODUCT_FIELDS.filter(field => field.key !== 'customer')),
+    [isGlobalRole]
   )
 
   const columns = useMemo<ColumnDef<ProductTypeWithAction, any>[]>(
@@ -235,7 +251,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
           />
         )
       },
-      ...PRODUCT_FIELDS.map(field =>
+      ...visibleFields.map(field =>
         columnHelper.accessor(field.key as keyof ProductTypeWithAction, {
           id: field.key,
           header: field.label,
@@ -409,7 +425,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
   const hasActiveFilters =
     Boolean(preferences.globalFilter) ||
     preferences.status !== '0' ||
-    Boolean(preferences.customer) ||
+    (isGlobalRole && Boolean(preferences.customer)) ||
     preferences.columnFilters.length > 0
 
   const handleExportConsulta = async () => {
@@ -548,7 +564,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
                             }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
                           </div>
                           {!['select', 'action'].includes(header.column.id) && (
-                            <ProductColumnMenu table={table} column={header.column} />
+                            <ProductColumnMenu table={table} column={header.column} formatContext={formatContext} />
                           )}
                         </div>
                       )}
