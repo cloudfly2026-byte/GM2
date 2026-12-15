@@ -5,6 +5,7 @@ import {
   MAX_IMPORT_ROWS,
   buildProductsImportTemplateWorkbook,
   parseProductsExcelWorkbook,
+  parseProductsImportFile,
   isOfficialTemplateHeaders,
   suggestColumnMappings,
   validateColumnMappings,
@@ -206,4 +207,19 @@ test('rechaza archivos que excedan el máximo de filas permitido', async () => {
   const buffer = (await wb.xlsx.writeBuffer()) as ArrayBuffer
 
   await assert.rejects(() => parseProductsExcelWorkbook(buffer, 'grande.xlsx'), /1000|1\.000/)
+})
+
+test('importa CSV con separador punto y coma conservando ceros iniciales y rechaza otros formatos', async () => {
+  const csvContent = '\uFEFFNombre;Marca;Número de serie;Placa\r\n"Monitor, Vital";MINDRAY;0009123;0045\r\n'
+  const csvBuffer = new TextEncoder().encode(csvContent).buffer
+  const parsed = await parseProductsImportFile(csvBuffer, 'equipos.csv')
+
+  assert.equal(parsed.sheets.length, 1)
+  assert.equal(parsed.sheets[0].rows.length, 1)
+  assert.equal(parsed.sheets[0].rows[0].values['Nombre'], 'Monitor, Vital')
+  assert.equal(parsed.sheets[0].rows[0].values['Número de serie'], '0009123')
+  assert.equal(parsed.sheets[0].rows[0].values['Placa'], '0045')
+
+  const docxBuffer = new TextEncoder().encode('fake-word').buffer
+  await assert.rejects(() => parseProductsImportFile(docxBuffer, 'documento.docx'), /Excel.*CSV/i)
 })

@@ -282,6 +282,167 @@ function cellValueToString(value: unknown): string {
   return String(value).trim()
 }
 
+function decodeCsvBuffer(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+function detectCsvDelimiter(text: string): string {
+  const firstLine = text.split(/\r?\n/)[0] ?? ''
+  let inQuotes = false
+  let commas = 0
+  let semicolons = 0
+  let tabs = 0
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i]
+    if (ch === '"') {
+      inQuotes = !inQuotes
+    } else if (!inQuotes) {
+      if (ch === ',') commas++
+      else if (ch === ';') semicolons++
+      else if (ch === '\t') tabs++
+    }
+  }
+  if (semicolons > commas && semicolons >= tabs) return ';'
+  if (tabs > commas && tabs > semicolons) return '\t'
+  return ','
+}
+
+function parseCsvMatrix(text: string, delimiter: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let inQuotes = false
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"'
+          i++
+        } else {
+          inQuotes = false
+        }
+      } else {
+        cell += ch
+      }
+    } else if (ch === '"') {
+      inQuotes = true
+    } else if (ch === delimiter) {
+      row.push(cell.trim())
+      cell = ''
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      row.push(cell.trim())
+      rows.push(row)
+      row = []
+      cell = ''
+    } else {
+      cell += ch
+    }
+  }
+
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell.trim())
+    rows.push(row)
+  }
+
+  return rows.filter(r => r.some(val => val !== ''))
+}
+
+function deduplicateHeaders(rawHeaders: string[]): { headers: string[]; indexToHeader: { idx: number; name: string }[] } {
+  const headers: string[] = []
+  const indexToHeader: { idx: number; name: string }[] = []
+  const seenHeaderCount: Record<string, number> = {}
+
+  rawHeaders.forEach((raw, idx) => {
+    const base = String(raw ?? '').trim()
+    if (!base) return
+    seenHeaderCount[base] = (seenHeaderCount[base] || 0) + 1
+    const uniqueName = seenHeaderCount[base] > 1 ? `${base} (${seenHeaderCount[base]})` : base
+    headers.push(uniqueName)
+    indexToHeader.push({ idx, name: uniqueName })
+  })
+
+  return { headers, indexToHeader }
+}
+
+export async function parseProductsCsvWorkbook(
+  buffer: ArrayBuffer,
+  fileName: string
+): Promise<ParsedExcelWorkbook> {
+  if (!buffer || buffer.byteLength === 0) {
+    throw new Error('El archivo está vacío.')
+  }
+  if (buffer.byteLength > MAX_IMPORT_BYTES) {
+    throw new Error('El archivo supera el límite máximo permitido de 10 MB.')
+  }
+
+  const text = decodeCsvBuffer(buffer).replace(/^\uFEFF/, '')
+  const delimiter = detectCsvDelimiter(text)
+  const matrix = parseCsvMatrix(text, delimiter)
+  if (matrix.length === 0) {
+    throw new Error('El archivo CSV está vacío.')
+  }
+
+  const { headers, indexToHeader } = deduplicateHeaders(matrix[0])
+  if (headers.length === 0) {
+    throw new Error('El archivo CSV no contiene encabezados válidos.')
+  }
+
+  const rows: ParsedExcelRow[] = []
+  const samples: Record<string, string[]> = Object.fromEntries(headers.map(h => [h, []]))
+
+  for (let i = 1; i < matrix.length; i++) {
+    const rawRow = matrix[i]
+    const values: Record<string, string> = {}
+    let hasAnyValue = false
+
+    for (const { idx, name } of indexToHeader) {
+      const val = String(rawRow[idx] ?? '').trim()
+      values[name] = val
+      if (val) {
+        hasAnyValue = true
+        if (samples[name].length < 3) {
+          samples[name].push(val)
+        }
+      }
+    }
+
+    if (hasAnyValue) {
+      rows.push({ rowNumber: i + 1, values })
+    }
+  }
+
+  if (rows.length > MAX_IMPORT_ROWS) {
+    throw new Error(`El archivo CSV supera el límite de ${MAX_IMPORT_ROWS} filas por importación.`)
+  }
+
+  return {
+    fileName,
+    sheets: [{ name: 'CSV', headers, samples, rows }]
+  }
+}
+
+export async function parseProductsImportFile(
+  buffer: ArrayBuffer,
+  fileName: string
+): Promise<ParsedExcelWorkbook> {
+  const lower = fileName.toLowerCase()
+  if (lower.endsWith('.csv')) {
+    return parseProductsCsvWorkbook(buffer, fileName)
+  }
+  if (lower.endsWith('.xlsx')) {
+    return parseProductsExcelWorkbook(buffer, fileName)
+  }
+  throw new Error('Solo se admiten archivos Excel (.xlsx) o CSV (.csv).')
+}
+
 export async function parseProductsExcelWorkbook(
   buffer: ArrayBuffer,
   fileName: string

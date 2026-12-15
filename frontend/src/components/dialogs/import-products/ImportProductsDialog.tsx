@@ -44,7 +44,7 @@ import {
   downloadProductsImportTemplate,
   getImportSummary,
   isOfficialTemplateHeaders,
-  parseProductsExcelWorkbook,
+  parseProductsImportFile,
   suggestColumnMappings,
   toggleRowExcluded,
   updateSessionCell,
@@ -234,19 +234,20 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
   const handleFileSelected = async (file: File | null) => {
     if (!file) return
     setFileError(null)
-    if (!file.name.toLowerCase().endsWith('.xlsx')) {
-      setFileError('Solo se admiten archivos Excel en formato .xlsx.')
+    const lowerName = file.name.toLowerCase()
+    if (!lowerName.endsWith('.xlsx') && !lowerName.endsWith('.csv')) {
+      setFileError('Solo se admiten archivos Excel (.xlsx) o CSV (.csv).')
       return
     }
     try {
       const buffer = await file.arrayBuffer()
-      const parsed = await parseProductsExcelWorkbook(buffer, file.name)
+      const parsed = await parseProductsImportFile(buffer, file.name)
       const preferredSheet =
         parsed.sheets.find(s => s.name.toLowerCase() === 'productos')?.name || parsed.sheets[0].name
       setWorkbook(parsed)
       loadSheetIntoState(parsed, preferredSheet)
     } catch (err: any) {
-      setFileError(err?.message || 'No se pudo leer el archivo Excel.')
+      setFileError(err?.message || 'No se pudo leer el archivo seleccionado.')
     }
   }
 
@@ -561,7 +562,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                 <input
                   ref={fileInputRef}
                   type='file'
-                  accept='.xlsx'
+                  accept='.xlsx,.csv'
                   hidden
                   onChange={e => {
                     const picked = e.target.files?.[0] || null
@@ -570,9 +571,9 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                   }}
                 />
                 <i className='tabler-file-spreadsheet text-5xl mb-2' />
-                <Typography variant='h6'>Arrastra tu archivo Excel (.xlsx) aquí o haz clic para seleccionarlo</Typography>
+                <Typography variant='h6'>Arrastra tu archivo Excel (.xlsx) o CSV (.csv) aquí o haz clic para seleccionarlo</Typography>
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>
-                  Soporta plantilla oficial o cualquier Excel propio · Detecta productos nuevos y actualizaciones · Máx. 10 MB / 1.000 filas
+                  Soporta plantilla oficial, Excel propio o CSV · Detecta productos nuevos y actualizaciones · Máx. 10 MB / 1.000 filas
                 </Typography>
               </Box>
 
