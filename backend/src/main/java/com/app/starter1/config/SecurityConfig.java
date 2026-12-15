@@ -72,8 +72,8 @@ public class SecurityConfig {
 
                     //products
                     http.requestMatchers(HttpMethod.GET, "/products/**").hasAnyRole("SUPERADMIN","ADMIN","BIOMEDICAL","USER");
-                    http.requestMatchers(HttpMethod.PUT, "/products/**").hasAnyRole("SUPERADMIN","ADMIN","BIOMEDICAL","USER");
-                    http.requestMatchers(HttpMethod.POST, "/products/**").hasAnyRole("SUPERADMIN","ADMIN","BIOMEDICAL","USER");
+                    http.requestMatchers(HttpMethod.PUT, "/products/**").hasAnyRole("SUPERADMIN","ADMIN","BIOMEDICAL");
+                    http.requestMatchers(HttpMethod.POST, "/products/**").hasAnyRole("SUPERADMIN","ADMIN","BIOMEDICAL");
                     http.requestMatchers(HttpMethod.DELETE, "/products/**").hasAnyRole("SUPERADMIN","ADMIN","BIOMEDICAL");
 
                     //type device

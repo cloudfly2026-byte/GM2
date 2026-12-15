@@ -153,6 +153,9 @@ const ProductsListTable = ({ reload, tableData }: any) => {
   const [customerMap, setCustomerMap] = useState<Record<string, string>>({})
   const { preferences, setPreferences, preferencesReady } = useProductPreferences()
   const isGlobalRole = Boolean(userMethods.isRole('SUPERADMIN') || userMethods.isRole('BIOMEDICAL'))
+  const canManageProducts = Boolean(
+    userMethods.isRole('SUPERADMIN') || userMethods.isRole('BIOMEDICAL') || userMethods.isRole('ADMIN')
+  )
   const globalFilter = preferences.globalFilter
   const setGlobalFilter = (value: any) =>
     setPreferences(previous => ({
@@ -298,10 +301,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               </IconButton>
             </Tooltip>
 
-            {(userMethods.isRole('SUPERADMIN') ||
-              userMethods.isRole('BIOMEDICAL') ||
-              userMethods.isRole('ADMIN') ||
-              userMethods.isRole('USER')) && (
+            {canManageProducts && (
                 <Tooltip title='Editar'>
                   <IconButton
                     onClick={() => {
@@ -429,6 +429,7 @@ const ProductsListTable = ({ reload, tableData }: any) => {
     preferences.columnFilters.length > 0
 
   const handleExportConsulta = async () => {
+    if (!canManageProducts) return
     try {
       setExporting(true)
       const exportRows = table.getPrePaginationRowModel().rows.map(row => row.original as Record<string, any>)
@@ -493,53 +494,48 @@ const ProductsListTable = ({ reload, tableData }: any) => {
               className='max-sm:is-full'
             />
 
-            <div className='flex items-center gap-2'>
-              <Tooltip title={exporting ? 'Exportando...' : 'Exportar'}>
-                <span>
+            {canManageProducts && (
+              <div className='flex items-center gap-2'>
+                <Tooltip title={exporting ? 'Exportando...' : 'Exportar'}>
+                  <span>
+                    <Button
+                      variant='contained'
+                      disabled={exporting || table.getPrePaginationRowModel().rows.length === 0}
+                      onClick={handleExportConsulta}
+                      aria-label='Exportar'
+                      sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
+                    >
+                      <i className='tabler-download text-[20px]' />
+                    </Button>
+                  </span>
+                </Tooltip>
+
+                <Tooltip title='Importar'>
                   <Button
                     variant='contained'
-                    disabled={exporting || table.getPrePaginationRowModel().rows.length === 0}
-                    onClick={handleExportConsulta}
-                    aria-label='Exportar'
+                    onClick={() => setImportOpen(true)}
+                    aria-label='Importar'
                     sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
                   >
-                    <i className='tabler-download text-[20px]' />
+                    <i className='tabler-upload text-[20px]' />
                   </Button>
-                </span>
-              </Tooltip>
+                </Tooltip>
 
-              {(userMethods.isRole('SUPERADMIN') ||
-                userMethods.isRole('BIOMEDICAL') ||
-                userMethods.isRole('ADMIN') ||
-                userMethods.isRole('USER')) && (
-                <>
-                  <Tooltip title='Importar'>
-                    <Button
-                      variant='contained'
-                      onClick={() => setImportOpen(true)}
-                      aria-label='Importar'
-                      sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
-                    >
-                      <i className='tabler-upload text-[20px]' />
-                    </Button>
-                  </Tooltip>
-
-                  <Tooltip title='Agregar producto'>
-                    <Button
-                      variant='contained'
-                      onClick={() => {
-                        setActiveProduct(createEmptyProduct())
-                        setLoadForm(true)
-                      }}
-                      aria-label='Agregar producto'
-                      sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
-                    >
-                      <i className='tabler-plus text-[20px]' />
-                    </Button>
-                  </Tooltip>
-                </>
-              )}
-            </div>
+                <Tooltip title='Agregar producto'>
+                  <Button
+                    variant='contained'
+                    onClick={() => {
+                      setActiveProduct(createEmptyProduct())
+                      setLoadForm(true)
+                    }}
+                    aria-label='Agregar producto'
+                    sx={{ minWidth: 38, width: 38, height: 38, p: 0 }}
+                  >
+                    <i className='tabler-plus text-[20px]' />
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
           </div>
         </div>
         <div className='overflow-x-auto'>

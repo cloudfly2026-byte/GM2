@@ -7,6 +7,7 @@ import com.app.starter1.dto.ProductImportRowResult;
 import com.app.starter1.persistence.entity.*;
 import com.app.starter1.persistence.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -111,6 +112,10 @@ public class ProductImportService {
 
         boolean canChooseAnyCustomer = hasRole(actingUser, RoleEnum.SUPERADMIN)
                 || hasRole(actingUser, RoleEnum.BIOMEDICAL);
+        boolean canImportProducts = canChooseAnyCustomer || hasRole(actingUser, RoleEnum.ADMIN);
+        if (!canImportProducts) {
+            throw new AccessDeniedException("No tienes permisos para importar equipos.");
+        }
         Long ownCustomerId = actingUser.getCustomer() != null ? actingUser.getCustomer().getId() : null;
 
         List<Customer> allCustomers = customerRepository.findAll();

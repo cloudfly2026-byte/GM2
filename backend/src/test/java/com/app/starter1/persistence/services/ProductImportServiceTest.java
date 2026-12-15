@@ -385,4 +385,20 @@ class ProductImportServiceTest {
         assertEquals(0, res.getErrorCount());
         assertEquals("VALID", res.getRows().get(0).getStatus());
     }
+
+    @Test
+    @DisplayName("El rol USER no tiene permiso para validar ni confirmar importación de equipos")
+    void validate_blocksUserRoleFromImporting() {
+        RoleEntity userRole = RoleEntity.builder().id(4L).roleEnum(RoleEnum.USER).build();
+        UserEntity basicUser = UserEntity.builder()
+                .id(3L).username("usuario_basico").customer(customerA)
+                .roles(new HashSet<>(Set.of(userRole))).build();
+        when(userRepository.findUserEntityByUsername("usuario_basico")).thenReturn(Optional.of(basicUser));
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setRows(List.of(validRow(2, "SER-U-001", "PL-U-001")));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> importService.validate(req, "usuario_basico"));
+    }
 }
