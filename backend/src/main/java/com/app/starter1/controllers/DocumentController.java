@@ -21,6 +21,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/document")
@@ -44,6 +46,43 @@ public class DocumentController {
 
     }
 
+    private static final Map<String, String> EXTENSION_CONTENT_TYPES = Map.ofEntries(
+            Map.entry(".pdf", "application/pdf"),
+            Map.entry(".png", "image/png"),
+            Map.entry(".jpg", "image/jpeg"),
+            Map.entry(".jpeg", "image/jpeg"),
+            Map.entry(".gif", "image/gif"),
+            Map.entry(".webp", "image/webp"),
+            Map.entry(".svg", "image/svg+xml"),
+            Map.entry(".txt", "text/plain; charset=UTF-8"),
+            Map.entry(".csv", "text/csv; charset=UTF-8"),
+            Map.entry(".doc", "application/msword"),
+            Map.entry(".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            Map.entry(".xls", "application/vnd.ms-excel"),
+            Map.entry(".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            Map.entry(".xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12")
+    );
+
+    private String resolveContentType(Resource file, String filename) throws IOException {
+        String lower = filename != null ? filename.toLowerCase(Locale.ROOT) : "";
+        int dot = lower.lastIndexOf('.');
+        if (dot >= 0) {
+            String ext = lower.substring(dot);
+            String mapped = EXTENSION_CONTENT_TYPES.get(ext);
+            if (mapped != null) {
+                return mapped;
+            }
+        }
+        String probed = Files.probeContentType(file.getFile().toPath());
+        return probed != null ? probed : "application/octet-stream";
+    }
+
+    private boolean isInlinePreviewable(String contentType) {
+        return contentType.startsWith("image/")
+                || "application/pdf".equals(contentType)
+                || contentType.startsWith("text/plain");
+    }
+
     @GetMapping("/{filename:.+}")
     public ResponseEntity<Resource> getFile(@PathVariable String filename) {
         try {
@@ -52,22 +91,23 @@ public class DocumentController {
 
             // Verificar si el archivo existe
             if (file == null || !file.exists()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Archivo no encontrado: " + filename);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
             }
 
-            // Determinar el tipo de contenido
-            String contentType = Files.probeContentType(file.getFile().toPath());
-            if (contentType == null) {
-                contentType = "application/octet-stream";
-            }
+            // Determinar el tipo de contenido (con soporte explícito para Word, Excel, CSV, PDF e imágenes)
+            String contentType = resolveContentType(file, filename);
+            String safeFilename = filename.replace("\"", "");
+            String disposition = (isInlinePreviewable(contentType) ? "inline" : "attachment")
+                    + "; filename=\"" + safeFilename + "\"";
 
-            // Responder con el archivo y su tipo de contenido
+            // Responder con el archivo, su tipo de contenido y Content-Disposition
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_TYPE, contentType)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                     .body(file);
 
         } catch (NoSuchFileException e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Archivo no encontrado: " + filename, e);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error al cargar el archivo: " + filename, e);
         }
@@ -107,23 +147,35 @@ public class DocumentController {
 
     }
 
-    @DeleteMapping("/{filename:.+}")
-    public ResponseEntity<Void> deleteDocument(@PathVariable String filename) {
-        // La busqueda y el 404 se resuelven FUERA del try.
-        // ResponseStatusException extiende RuntimeException, asi que el catch de abajo
-        // atrapaba su propia excepcion y convertia el 404 en 500.
-        Document document = documentRepository.findByName(filename);
+    @DeleteMapping("/id/{id}")
+    public ResponseEntity<Void> deleteDocumentById(@PathVariable Long id) {
+        Document document = documentRepository.findById(id).orElse(null);
         if (document == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento no encontrado: " + filename);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
         try {
-            // Eliminar el archivo del almacenamiento
-            documentStorageService.delete(filename);
-
-            // Eliminar el registro de la base de datos
+            String docName = document.getName();
+            long refs = docName != null ? documentRepository.countByName(docName) : 0L;
             documentRepository.delete(document);
+            if (docName != null && refs <= 1L) {
+                documentStorageService.delete(docName);
+            }
+            return ResponseEntity.noContent().build();
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error al eliminar el documento con ID: " + id, e);
+        }
+    }
 
-            return ResponseEntity.noContent().build(); // Responder con HTTP 204 No Content
+    @DeleteMapping("/{filename:.+}")
+    public ResponseEntity<Void> deleteDocument(@PathVariable String filename) {
+        List<Document> matching = documentRepository.findAllByName(filename);
+        if (matching == null || matching.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+        try {
+            documentRepository.deleteAll(matching);
+            documentStorageService.delete(filename);
+            return ResponseEntity.noContent().build();
         } catch (RuntimeException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error al eliminar el documento: " + filename, e);
         }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
@@ -39,6 +39,8 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
   const [normalDocuments, setNormalDocuments] = useState<any[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
+  const [selectedDocToDelete, setSelectedDocToDelete] = useState<{ id?: number; name: string; tag?: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [canMarkAsReport, setCanMarkAsReport] = useState(false);
   const [feedback, setFeedback] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'warning' | 'info' }>({
     open: false,
@@ -130,9 +132,10 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
       }
     }
 
+    if (!product_id) return;
     fetchOptions()
 
-  }, [])
+  }, [product_id])
 
   const handleUpload = async () => {
     if (!file) {
@@ -197,31 +200,43 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
       setFile(null);
       setTag('');
       setIsReport(false);
-    } catch (error) {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    } catch (error: any) {
       console.error('Error al cargar el archivo:', error);
-      setFeedback({ open: true, message: 'Hubo un error al cargar el archivo.', severity: 'error' });
+      setFeedback({
+        open: true,
+        message: error?.response?.data?.message || 'Hubo un error al cargar el archivo.',
+        severity: 'error'
+      });
     }
   };
 
-  const handleDeleteConfirm = async(document_name:string) => {
+  const handleDeleteConfirm = async (documentItem: string | { id?: number; name: string; tag?: string }) => {
     if (!canDelete) {
       setFeedback({ open: true, message: 'No tienes permisos para eliminar documentos.', severity: 'warning' });
       return;
     }
-    console.log('Eliminar documento tr',document_name)
-    setName(document_name)
-    setOpen(true)
+    if (typeof documentItem === 'string') {
+      setSelectedDocToDelete({ name: documentItem });
+      setName(documentItem);
+    } else {
+      setSelectedDocToDelete(documentItem);
+      setName(documentItem.tag || documentItem.name);
+    }
+    setOpen(true);
   }
 
-  const handleDelete = async (document_name:string) => {
+  const handleDelete = async (document_name: string) => {
     if (!canDelete) {
       setFeedback({ open: true, message: 'No tienes permisos para eliminar documentos.', severity: 'warning' });
       return;
     }
-    const docToDelete = document_name || name;
-    console.info('Eliminando documento:', docToDelete)
+    const target = selectedDocToDelete;
+    const docToDelete = target?.name || document_name || name;
 
-    if (docToDelete) {
+    if (docToDelete || target?.id != null) {
       try {
         const token = localStorage.getItem('AuthToken');
 
@@ -229,7 +244,10 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
           throw new Error('Token no disponible. Por favor, inicia sesión nuevamente.');
         }
 
-        const apiUrl = `${process.env.NEXT_PUBLIC_API_URL}/document/${encodeURIComponent(docToDelete)}`;
+        const apiUrl =
+          target?.id != null
+            ? `${process.env.NEXT_PUBLIC_API_URL}/document/id/${target.id}`
+            : `${process.env.NEXT_PUBLIC_API_URL}/document/${encodeURIComponent(docToDelete)}`;
 
         await axios.delete(apiUrl, {
           headers: {
@@ -237,19 +255,21 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
           },
         });
 
-        // Refrescar lista tanto de documentos normales como de reportes
-        setDocuments((prevDocuments) => {
-          const next = prevDocuments.filter((doc) => doc.name !== docToDelete);
-          separateDocuments(next);
-          return next;
-        });
+        // Refrescar lista tanto de documentos normales como de reportes fuera del actualizador
+        const next =
+          target?.id != null
+            ? documents.filter((doc) => doc.id !== target.id)
+            : documents.filter((doc) => doc.name !== docToDelete);
+        setDocuments(next);
+        separateDocuments(next);
 
         setFeedback({ open: true, message: 'Documento eliminado exitosamente', severity: 'success' });
-        setOpen(false)
+        setSelectedDocToDelete(null);
+        setOpen(false);
       } catch (error) {
         console.error('Error al eliminar el documento:', error);
         setFeedback({ open: true, message: 'No se pudo eliminar el documento. Inténtalo de nuevo.', severity: 'error' });
-        setOpen(false)
+        setOpen(false);
       }
     }
   }
@@ -263,6 +283,7 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
           <Box display="flex" alignItems="center" sx={{ mb: 2 }}>
             {/* Input para cargar archivos */}
             <input
+              ref={fileInputRef}
               type="file"
               onChange={handleFileChange}
               className="btn"
@@ -344,9 +365,9 @@ const Documents: React.FC<DocumentsProps> = ({ product_id,reportDocs, toDelete, 
                   color='primary'
                   variant='tonal'
                   onClick={() => {
-                    window.open(`${process.env.NEXT_PUBLIC_API_URL}/document/${document.name}`, '_blank');
+                    window.open(`${process.env.NEXT_PUBLIC_API_URL}/document/${encodeURIComponent(document.name)}`, '_blank');
                   }}
-                  onDelete={canDelete ? () => handleDeleteConfirm(document.name) : undefined}
+                  onDelete={canDelete ? () => handleDeleteConfirm({ id: document.id, name: document.name, tag: document.tag }) : undefined}
                   deleteIcon={canDelete ? <i className='tabler-trash-x' /> : undefined}
                   title={document.name}
                 />

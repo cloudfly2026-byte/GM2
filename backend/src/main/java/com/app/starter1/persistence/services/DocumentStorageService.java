@@ -39,25 +39,37 @@ public class DocumentStorageService implements StorageFileService{
 
     public String Store(MultipartFile file, Long productId) {
         try {
-            if (file.isEmpty()) {
+            if (file == null || file.isEmpty()) {
                 throw new IllegalArgumentException("No se ha proporcionado ningún archivo.");
             }
 
             // Obtener el nombre del archivo y reemplazar espacios en blanco por guiones bajos
             String originalFilename = file.getOriginalFilename();
-            if (originalFilename == null) {
+            if (originalFilename == null || originalFilename.isBlank()) {
                 throw new IllegalArgumentException("El archivo no tiene un nombre válido.");
             }
-            String sanitizedFilename = originalFilename.replaceAll("\\s+", "_");
+            String cleanName = Paths.get(originalFilename).getFileName().toString();
+            String sanitizedFilename = cleanName.replaceAll("\\s+", "_");
 
             // Anteponer el ID del producto como prefijo para evitar colisiones entre equipos
-            String finalFilename = (productId != null && productId > 0)
-                    ? productId + "_" + sanitizedFilename
-                    : sanitizedFilename;
+            String prefix = (productId != null && productId > 0) ? productId + "_" : "";
+            String finalFilename = prefix + sanitizedFilename;
 
-            // Construir la ruta de destino
-            Path destinationFile = rootLocation.resolve(Paths.get(finalFilename))
-                    .normalize().toAbsolutePath();
+            // Construir la ruta de destino validando que permanezca dentro de rootLocation
+            Path baseDir = rootLocation.normalize().toAbsolutePath();
+            Path destinationFile = baseDir.resolve(finalFilename).normalize().toAbsolutePath();
+            if (!destinationFile.startsWith(baseDir)) {
+                throw new IllegalArgumentException("Ruta de archivo no permitida.");
+            }
+
+            // Si ya existe un archivo con ese nombre, agregar sufijo único para no sobrescribir el anterior
+            if (Files.exists(destinationFile)) {
+                int dot = sanitizedFilename.lastIndexOf('.');
+                String basePart = dot > 0 ? sanitizedFilename.substring(0, dot) : sanitizedFilename;
+                String extPart = dot > 0 ? sanitizedFilename.substring(dot) : "";
+                finalFilename = prefix + basePart + "_" + System.currentTimeMillis() + extPart;
+                destinationFile = baseDir.resolve(finalFilename).normalize().toAbsolutePath();
+            }
 
             // Copiar el archivo al almacenamiento
             try (InputStream inputStream = file.getInputStream()) {
@@ -76,30 +88,32 @@ public class DocumentStorageService implements StorageFileService{
 
     @Override
     public Resource LoadAsResource(String filename) {
-        try{
-            Path file = rootLocation.resolve(filename);
-            System.out.println(file.toUri());
-            Resource resource = new UrlResource((file.toUri()));
-
-            if(resource.exists() || resource.isReadable()){
-                return resource;
-            }else{
-
-                throw new RuntimeException("Could no read file");
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+        try {
+            Path baseDir = rootLocation.normalize().toAbsolutePath();
+            Path file = baseDir.resolve(filename).normalize().toAbsolutePath();
+            if (!file.startsWith(baseDir) || !Files.exists(file) || !Files.isReadable(file)) {
+                return null;
             }
-
-        }catch (MalformedURLException e){
-
-            throw new RuntimeException("Could no read file");
-
+            return new UrlResource(file.toUri());
+        } catch (MalformedURLException e) {
+            return null;
         }
     }
 
 
     public void delete(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return;
+        }
         try {
-            Path fileToDelete = rootLocation.resolve(filename).normalize().toAbsolutePath();
-
+            Path baseDir = rootLocation.normalize().toAbsolutePath();
+            Path fileToDelete = baseDir.resolve(filename).normalize().toAbsolutePath();
+            if (!fileToDelete.startsWith(baseDir)) {
+                return;
+            }
             if (Files.exists(fileToDelete)) {
                 Files.delete(fileToDelete);
             }

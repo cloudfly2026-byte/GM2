@@ -143,12 +143,10 @@ public class ReportService {
 
     @Transactional
     public void deleteBySolicitud(Long id) {
-        if (!reportRepository.existsBySolicitud(id)) {
-            throw new RuntimeException("Reporte no encontrado con el ID: " + id);
+        boolean hadReporte = reportRepository.existsBySolicitud(id);
+        if (hadReporte) {
+            reportRepository.deleteBySolicitud(id);
         }
-
-        reportRepository.deleteBySolicitud(id);
-
 
         Solicitud solicitud = solicitudRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada"));
@@ -158,8 +156,7 @@ public class ReportService {
 
         // Actualizar el estado de la solicitud
         solicitud.setStatus(estado);
-        solicitudRepository.save(solicitud);  // Guardar los cambios
-
+        solicitudRepository.save(solicitud); // Guardar los cambios
     }
 
     /**

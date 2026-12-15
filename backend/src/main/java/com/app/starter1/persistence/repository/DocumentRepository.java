@@ -13,4 +13,6 @@ import java.util.List;
 public interface DocumentRepository extends JpaRepository<Document, Long> {
     List<Document> findByEquipment(Long productId);
     Document findByName(String name);
+    List<Document> findAllByName(String name);
+    long countByName(String name);
 }

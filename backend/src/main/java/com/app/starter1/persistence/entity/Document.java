@@ -21,10 +21,10 @@ public class Document {
     @Column(name = "equipment", length = 20)
     private Long equipment;
 
-    @Column(name = "tag", length = 80)
+    @Column(name = "tag", length = 255)
     private String tag;
 
-    @Column(name = "name", length = 80)
+    @Column(name = "name", length = 255)
     private String name;
 
     @Column(name = "date", length = 10)
