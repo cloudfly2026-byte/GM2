@@ -1061,9 +1061,14 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                       )}
                     />
 
-                    {editData.image && (
-                      <Card sx={{ textAlign: 'center',marginTop: 5 }}>
-                        <Image src={`${process.env.NEXT_PUBLIC_API_URL}/media/${editData.image.name}`} width={150} height={150} alt="Imagen de el dispositivo" />
+                    {editData?.image?.name && (
+                      <Card sx={{ textAlign: 'center', marginTop: 5 }}>
+                        <Image
+                          src={`${process.env.NEXT_PUBLIC_API_URL}/media/${encodeURIComponent(editData.image.name)}`}
+                          width={150}
+                          height={150}
+                          alt="Imagen del dispositivo"
+                        />
                       </Card>
                     )}
                   </Grid>

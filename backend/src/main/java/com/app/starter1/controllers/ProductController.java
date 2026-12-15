@@ -136,45 +136,25 @@ public class ProductController {
     public ResponseEntity<Product> crearProducto(
             @RequestPart("producto") String productoJson,
             @RequestPart(value = "file", required = false) MultipartFile file
-            ) throws JsonProcessingException {
-
-
-
-        String path = storageService.Store(file);
-        String host = request.getRequestURL().toString().replace(request.getRequestURI(),"");
-        String url = ServletUriComponentsBuilder
-                .fromHttpUrl(host)
-                .path("/media/")
-                .toString();
-        // Deserializar el JSON del producto
-
+    ) throws JsonProcessingException {
         ProductoRequest productoRequest = objectMapper.readValue(productoJson, ProductoRequest.class);
         Product producto = convertirAEntidad(productoRequest);
 
         Product productoGuardado = productService.guardarProductoConContrato(producto, productoRequest.getCustomer());
 
+        if (file != null && !file.isEmpty()) {
+            String path = storageService.Store(file, productoGuardado.getId());
 
-        //elacion imagen
+            Image image = new Image();
+            image.setEquipment(productoGuardado.getId());
+            image.setName(path);
+            image.setDate(formatDate(LocalDate.now()));
+            image.setHour(formatTime(LocalTime.now()));
+            imageRepository.save(image);
 
-        Image image = new Image();
-
-        image.setEquipment(productoGuardado.getId());
-        image.setName(path); // Ruta del archivo devuelta por Store
-
-        // Establecer la fecha formateada
-        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("MM-dd-yy");
-        String formattedDate = LocalDate.now().format(dateFormatter);
-
-        // Establecer la hora formateada
-        DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss");
-        String formattedTime = LocalTime.now().format(timeFormatter);
-
-        image.setDate(formattedDate);  // Fecha formateada en MM-dd-yy
-        image.setHour(formattedTime);  // Hora formateada en HH:mm:ss
-        imageRepository.save(image);
-
-        productoGuardado.setImage(image);
-        productRepository.save(productoGuardado);
+            productoGuardado.setImage(image);
+            productRepository.save(productoGuardado);
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(productoGuardado);
     }
@@ -277,16 +257,19 @@ public class ProductController {
         Product existingProduct = productRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
 
-        if (file != null) {
-            // Manejo de imagen existente
+        if (file != null && !file.isEmpty()) {
+            // Manejo de imagen existente (solo borrar archivo físico si otro equipo no lo referencia)
             List<Image> existingImages = imageRepository.findByEquipment(id);
             for (Image image : existingImages) {
-                storageService.delete(image.getName());
+                long refs = image.getName() != null ? imageRepository.countByName(image.getName()) : 0L;
                 imageRepository.delete(image);
+                if (refs <= 1 && image.getName() != null) {
+                    storageService.delete(image.getName());
+                }
             }
 
-            // Guardar nueva imagen
-            String path = storageService.Store(file);
+            // Guardar nueva imagen con prefijo del ID del producto para evitar colisiones
+            String path = storageService.Store(file, id);
             Image newImage = new Image();
             newImage.setEquipment(id);
             newImage.setName(path);

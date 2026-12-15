@@ -38,32 +38,21 @@ const ProductViewLayout = () => {
     const storedData = localStorage.getItem('productview')
     const productData = storedData ? JSON.parse(storedData) : null
 
+    const getTemplates = async (item: any) => {
+      try {
+        const response = await axiosInstance.get(`/plantillas?marca=${item.brand}&modelo=${item.model}&tipoElement=${item.productType}`)
+        const templates = response.data.map((tpl: any) => ({ nom: tpl.nom, tipo: '1' }))
+        setFormTemplate(templates)
+      } catch (error) {
+        console.error('Error al obtener los datos:', error)
+      }
+    }
+
     if (productData) {
       console.log('productData', productData)
       setProduct(productData) // Usa el primer producto para mostrar los datos
+      getTemplates(productData)
     }
-
-    const getTemplates = async (item:any) => {
-
-      console.error('item:', item);
-
-      try {
-        const response = await axiosInstance.get(`/plantillas?marca=${item.brand}&modelo=${item.model}&tipoElement=${item.productType}`);
-
-        const templates = response.data.map((item:any) => ({ nom: item.nom, tipo: '1' }));
-
-        console.log('plantillas v :', templates);
-
-        setFormTemplate(templates);
-
-      } catch (error) {
-
-        console.error('Error al obtener los datos:', error);
-      }
-
-    }
-
-    getTemplates(productData)
 
   }, [])
 
@@ -71,10 +60,9 @@ const ProductViewLayout = () => {
     return <Typography>Cargando datos del producto...</Typography>
   }
 
-
-
-  const imageName = typeof product.image === 'string' ? product.image : product.image?.name
-  const hasImage = typeof imageName === 'string' && imageName.trim() !== ''
+  const rawImageName = typeof product.image === 'string' ? product.image : product.image?.name
+  const imageName = typeof rawImageName === 'string' ? rawImageName.trim() : ''
+  const hasImage = imageName !== ''
   const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').replace(/\/$/, '')
 
   return (

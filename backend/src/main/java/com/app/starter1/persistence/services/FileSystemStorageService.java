@@ -34,50 +34,55 @@ public class FileSystemStorageService  implements StorageService{
 
     @Override
     public String Store(MultipartFile file) {
+        return Store(file, null);
+    }
 
+    @Override
+    public String Store(MultipartFile file, Long productId) {
         try {
-            if (file.isEmpty()) {
-                throw new RuntimeException("No existe archivo");
+            if (file == null || file.isEmpty()) {
+                throw new IllegalArgumentException("No existe archivo");
             }
 
-            String filename = file.getOriginalFilename();
-            Path destinationFile = rootLocation.resolve(Paths.get(filename))
-                    .normalize().toAbsolutePath();
+            String originalFilename = file.getOriginalFilename();
+            if (originalFilename == null || originalFilename.isBlank()) {
+                throw new IllegalArgumentException("El archivo no tiene un nombre válido.");
+            }
+            String cleanName = Paths.get(originalFilename).getFileName().toString().replaceAll("\\s+", "_");
+            String finalFilename = (productId != null && productId > 0)
+                    ? productId + "_" + cleanName
+                    : cleanName;
+
+            Path baseDir = rootLocation.normalize().toAbsolutePath();
+            Path destinationFile = baseDir.resolve(finalFilename).normalize().toAbsolutePath();
+            if (!destinationFile.startsWith(baseDir)) {
+                throw new IllegalArgumentException("Ruta de archivo no permitida.");
+            }
 
             try (InputStream inputStream = file.getInputStream()) {
                 Files.copy(inputStream, destinationFile, StandardCopyOption.REPLACE_EXISTING);
             }
 
-            return filename;
-
-        }catch (IOException e){
-
-            throw new RuntimeException("Error al cargar fichero");
+            return finalFilename;
+        } catch (IOException e) {
+            throw new RuntimeException("Error al cargar fichero", e);
         }
-
     }
 
     @Override
     public Resource LoadAsResource(String filename) {
-
-        System.out.println(filename);
-
-        try{
-            Path file = rootLocation.resolve(filename);
-            System.out.println(file.toUri());
-            Resource resource = new UrlResource((file.toUri()));
-
-            if(resource.exists() || resource.isReadable()){
-                return resource;
-            }else{
-
-                throw new RuntimeException("Could no read file");
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+        try {
+            Path baseDir = rootLocation.normalize().toAbsolutePath();
+            Path file = baseDir.resolve(filename).normalize().toAbsolutePath();
+            if (!file.startsWith(baseDir) || !Files.exists(file) || !Files.isReadable(file)) {
+                return null;
             }
-
-        }catch (MalformedURLException e){
-
-            throw new RuntimeException("Could no read file");
-
+            return new UrlResource(file.toUri());
+        } catch (MalformedURLException e) {
+            return null;
         }
     }
 

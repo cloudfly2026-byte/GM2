@@ -25,7 +25,7 @@ public class Image {
     @Column(name = "equipment", length = 80)
     private Long equipment;
 
-    @Column(name = "name", length = 80)
+    @Column(name = "name", length = 255)
     private String name;
 
     @Column(name = "date", length = 10)
