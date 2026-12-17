@@ -57,11 +57,15 @@ const EcommerceDashboard = async () => {
         <ListaTrabajo />
       </Grid>
       <Grid item xs={12} xl={8}>
-        {/* <RevenueReport /> */}
-        <RequestsByMonthBar />
-      </Grid>
-      <Grid item xs={12}>
-        <ProductosPendientes />
+        <Grid container spacing={6}>
+          <Grid item xs={12}>
+            {/* <RevenueReport /> */}
+            <RequestsByMonthBar />
+          </Grid>
+          <Grid item xs={12}>
+            <ProductosPendientes />
+          </Grid>
+        </Grid>
       </Grid>
 
     </Grid>
