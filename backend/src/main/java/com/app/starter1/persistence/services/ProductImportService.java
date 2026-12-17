@@ -410,7 +410,7 @@ public class ProductImportService {
                     .frequency(trimOrEmpty(row.getFrequency()))
                     .amperage(trimOrEmpty(row.getAmperage()))
                     .purchaseDate(purchaseDate)
-                    .bookValue(bookValue != null ? bookValue : 0L)
+                    .bookValue(bookValue)
                     .supplier(trimOrEmpty(row.getSupplier()))
                     .warranty(trimOrEmpty(row.getWarranty()))
                     .warrantyStartDate(warrantyStartDate)

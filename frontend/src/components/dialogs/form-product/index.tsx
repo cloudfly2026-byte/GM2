@@ -35,7 +35,10 @@ import { productClassifications } from '@/utils/productClassification'
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
 const schema = yup.object().shape({
-  typeDevice: yup.string().notOneOf(['0'], 'El tipo de producto es obligatorio'),
+  typeDevice: yup
+    .string()
+    .required('El tipo de producto es obligatorio')
+    .notOneOf(['0', ''], 'El tipo de producto es obligatorio'),
   productCode: yup.string().required('El código de producto es obligatorio'),
   productName: yup.string().required('El nombre de producto es obligatorio'),
   brand: yup.string().required('La marca es obligatoria'),
@@ -43,7 +46,10 @@ const schema = yup.object().shape({
   licensePlate: yup.string().required('La matrícula es obligatoria'),
 
   //productClass: yup.string().required('La clase de producto es obligatoria'),
-  classification: yup.string().notOneOf(['0'], 'La clasificación es obligatoria'),
+  classification: yup
+    .string()
+    .required('La clasificación es obligatoria')
+    .notOneOf(['0', ''], 'La clasificación es obligatoria'),
   customer: yup.string().test('customer-required', 'El cliente es requerido', value => {
     if (userMethods.isRole('ADMIN') || userMethods.isRole('USER')) {
       return true
@@ -51,7 +57,10 @@ const schema = yup.object().shape({
 
     return Boolean(value && value !== '0')
   }),
-  status: yup.string().notOneOf(['0'], 'El estado es obligatorio'),
+  status: yup
+    .string()
+    .required('El estado es obligatorio')
+    .notOneOf(['0', ''], 'El estado es obligatorio'),
 
   invimaRegister: yup.string().required('El registro de inventario es obligatorio'),
   origin: yup.string().required('La clasificación del riesgo es obligatoria'),
@@ -70,7 +79,10 @@ const schema = yup.object().shape({
   warrantyStartDate: yup.string().required('La fecha de inicio de garantía es obligatoria'),
   warrantyEndDate: yup.string().required('La fecha de fin de garantía es obligatoria'),
   manual: yup.string().required('El manual es obligatorio'),
-  periodicity: yup.string().notOneOf(['0'], 'La periodicidad es obligatoria'),
+  periodicity: yup
+    .string()
+    .required('La periodicidad es obligatoria')
+    .notOneOf(['0', ''], 'La periodicidad es obligatoria'),
   datosMetrologicos: yup.string().notRequired(),
   location: yup.string().required('La ubicación es obligatoria'),
   placement: yup.string().required('La colocación es obligatoria'),
@@ -334,39 +346,53 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
 
   useEffect(() => {
     if (rowSelect.id) {
-      console.log('rowSelect edit:', rowSelect)
-      setEditData(rowSelect)
+      const normalizedTypeDevice = rowSelect.productType && Number(rowSelect.productType) > 0 ? String(rowSelect.productType) : '0'
+      const normalizedClassification = rowSelect.classification && String(rowSelect.classification) !== '0' ? String(rowSelect.classification) : '0'
+      const normalizedCustomer = rowSelect.customer && Number(rowSelect.customer) > 0 ? String(rowSelect.customer) : '0'
+      const normalizedStatus = rowSelect.status && String(rowSelect.status) !== '0' ? String(rowSelect.status) : '0'
+      const normalizedPeriodicity = rowSelect.periodicity && String(rowSelect.periodicity) !== '0' ? String(rowSelect.periodicity) : '0'
+      const normalizedBookValue = rowSelect.bookValue !== null && rowSelect.bookValue !== undefined ? rowSelect.bookValue : ''
+
+      setEditData({
+        ...rowSelect,
+        typeDevice: normalizedTypeDevice,
+        classification: normalizedClassification,
+        customer: normalizedCustomer,
+        status: normalizedStatus,
+        periodicity: normalizedPeriodicity,
+        bookValue: normalizedBookValue
+      })
       setId(rowSelect.id)
-      setValue('typeDevice', rowSelect.productType)
-      setValue('productCode', rowSelect.productCode)
-      setValue('productName', rowSelect.productName)
-      setValue('brand', rowSelect.brand)
-      setValue('model', rowSelect.model)
-      setValue('licensePlate', rowSelect.licensePlate)
+      setValue('typeDevice', normalizedTypeDevice)
+      setValue('productCode', rowSelect.productCode ?? '')
+      setValue('productName', rowSelect.productName ?? '')
+      setValue('brand', rowSelect.brand ?? '')
+      setValue('model', rowSelect.model ?? '')
+      setValue('licensePlate', rowSelect.licensePlate ?? '')
 
       // setValue('productClass', rowSelect.productClass)
-      setValue('classification', rowSelect.classification)
-      setValue('customer', rowSelect.customer)
-      setValue('status', rowSelect.status)
+      setValue('classification', normalizedClassification)
+      setValue('customer', normalizedCustomer)
+      setValue('status', normalizedStatus)
 
       // setValue('dateAdded', rowSelect.dateAdded)
-      setValue('invimaRegister', rowSelect.invimaRegister)
-      setValue('origin', rowSelect.origin)
-      setValue('voltage', rowSelect.voltage)
-      setValue('power', rowSelect.power)
-      setValue('frequency', rowSelect.frequency)
-      setValue('amperage', rowSelect.amperage)
-      setValue('purchaseDate', rowSelect.purchaseDate)
-      setValue('bookValue', rowSelect.bookValue)
-      setValue('supplier', rowSelect.supplier)
-      setValue('warranty', rowSelect.warranty)
-      setValue('warrantyStartDate', rowSelect.warrantyStartDate)
-      setValue('warrantyEndDate', rowSelect.warrantyEndDate)
-      setValue('manual', rowSelect.manual)
-      setValue('datosMetrologicos', rowSelect.datosMetrologicos)
-      setValue('periodicity', rowSelect.periodicity)
-      setValue('location', rowSelect.location)
-      setValue('placement', rowSelect.placement)
+      setValue('invimaRegister', rowSelect.invimaRegister ?? '')
+      setValue('origin', rowSelect.origin ?? '')
+      setValue('voltage', rowSelect.voltage ?? '')
+      setValue('power', rowSelect.power ?? '')
+      setValue('frequency', rowSelect.frequency ?? '')
+      setValue('amperage', rowSelect.amperage ?? '')
+      setValue('purchaseDate', rowSelect.purchaseDate ?? '')
+      setValue('bookValue', normalizedBookValue)
+      setValue('supplier', rowSelect.supplier ?? '')
+      setValue('warranty', rowSelect.warranty ?? '')
+      setValue('warrantyStartDate', rowSelect.warrantyStartDate ?? '')
+      setValue('warrantyEndDate', rowSelect.warrantyEndDate ?? '')
+      setValue('manual', rowSelect.manual ?? '')
+      setValue('datosMetrologicos', rowSelect.datosMetrologicos ?? '')
+      setValue('periodicity', normalizedPeriodicity)
+      setValue('location', rowSelect.location ?? '')
+      setValue('placement', rowSelect.placement ?? '')
     }else{
       console.log('rowSelect new:', rowSelect)
       setValue('typeDevice', '0')
@@ -532,15 +558,17 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                           {...field}
                           select
                           fullWidth
-                          value={editData?.typeDevice ? editData.typeDevice : '1'}
+                          value={editData?.typeDevice ? String(editData.typeDevice) : '0'}
                           onChange={e => {
+                            const selectedType = typeDeviceList.find(item => String(item.id) === String(e.target.value))
+                            const nextVal = selectedType ? String(selectedType.id) : '0'
                             if (editData) {
                               setEditData({
                                 ...editData,
-                                typeDevice: typeDeviceList.find(item => item.id === e.target.value).id
+                                typeDevice: nextVal
                               })
-                              setValue('typeDevice', typeDeviceList.find(item => item.id === e.target.value)?.id)
                             }
+                            setValue('typeDevice', nextVal)
                           }}
                           label='Tipo dispositivo'
                           error={Boolean(errors.typeDevice)}
@@ -551,7 +579,7 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                               </MenuItem>
                           {typeDeviceList.map((item: any,index) => {
                             return (
-                              <MenuItem key={(index+1)} value={item.id}>
+                              <MenuItem key={(index+1)} value={String(item.id)}>
                                 {item.typeDevice}
                               </MenuItem>
                             )
@@ -639,20 +667,20 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                           {...field}
                           select
                           fullWidth
-                          value={editData?.classification ? editData?.classification : '1'}
+                          value={editData?.classification ? String(editData.classification) : '0'}
                           onChange={e => {
-                            setEditData({ ...editData, classification: e.target.value })
-                            setValue('classification', e.target.value)
+                            setEditData({ ...editData, classification: String(e.target.value) })
+                            setValue('classification', String(e.target.value))
                           }}
                           label='Clasificación'
                           error={Boolean(errors.classification)}
                           helperText={errors.classification?.message}
                         >
                           {[
-                            { id: 0, name: 'Selecionar...' },
+                            { id: '0', name: 'Seleccionar...' },
                             ...productClassifications
                           ].map(item => (
-                            <MenuItem key={item.id} value={item.id}>
+                            <MenuItem key={item.id} value={String(item.id)}>
                               {item.name}
                             </MenuItem>
                           ))}
@@ -669,10 +697,10 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                             {...field}
                             select
                             fullWidth
-                            value={editData?.customer ? editData?.customer : '1'}
+                            value={editData?.customer ? String(editData.customer) : '0'}
                             onChange={e => {
-                              setEditData({ ...editData, customer: e.target.value })
-                              setValue('customer', e.target.value)
+                              setEditData({ ...editData, customer: String(e.target.value) })
+                              setValue('customer', String(e.target.value))
                             }}
                             label='Cliente'
                             error={Boolean(errors.customer)}
@@ -682,7 +710,7 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                               Seleccionar ...
                             </MenuItem>
                             {customersList.map(item => (
-                              <MenuItem key={item.id} value={item.id}>
+                              <MenuItem key={item.id} value={String(item.id)}>
                                 {item.name}
                               </MenuItem>
                             ))}
@@ -851,14 +879,14 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                           {...field}
                           select
                           fullWidth
-                          value={editData?.status ? editData.status : '1'}
+                          value={editData?.status ? String(editData.status) : '0'}
                           onChange={e => {
                             if (editData) {
                               setEditData({
                                 ...editData,
-                                status: e.target.value
+                                status: String(e.target.value)
                               })
-                              setValue('status', e.target.value)
+                              setValue('status', String(e.target.value))
                             }
                           }}
                           label='Estado'
@@ -1000,14 +1028,14 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                           {...field}
                           select
                           fullWidth
-                          value={editData?.periodicity ? editData.periodicity : '1'}
+                          value={editData?.periodicity ? String(editData.periodicity) : '0'}
                           onChange={e => {
                             if (editData) {
                               setEditData({
                                 ...editData,
-                                periodicity: e.target.value
+                                periodicity: String(e.target.value)
                               })
-                              setValue('periodicity', e.target.value)
+                              setValue('periodicity', String(e.target.value))
                             }
                           }}
                           label='Periodicidad'
@@ -1030,7 +1058,7 @@ const ProductForm = ({ open, onClose, rowSelect }: any) => {
                             { id: 12, name: '12 Meses' }
                           ].map((item: any) => {
                             return (
-                              <MenuItem key={item.id} value={item.id}>
+                              <MenuItem key={item.id} value={String(item.id)}>
                                 {item.name}
                               </MenuItem>
                             )
