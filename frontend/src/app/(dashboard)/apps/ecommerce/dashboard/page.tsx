@@ -17,6 +17,7 @@ import SolicitudesDonut from '@/views/apps/ecommerce/dashboard/SolicitudesEstado
 import EstadisticasGenerales from '@/views/apps/ecommerce/dashboard/EstadisticasGeneralesCard'
 import ListaTrabajo from '@/views/apps/ecommerce/dashboard/ListaTrabajo'
 import RequestsByMonthBar from '@views/apps/ecommerce/dashboard/RequestsByMonthBar'
+import ProductosPendientes from '@views/apps/ecommerce/dashboard/ProductosPendientes'
 
 // Data Imports
 //import { getInvoiceData } from '@/app/server/actions'
@@ -58,6 +59,9 @@ const EcommerceDashboard = async () => {
       <Grid item xs={12} xl={8}>
         {/* <RevenueReport /> */}
         <RequestsByMonthBar />
+      </Grid>
+      <Grid item xs={12}>
+        <ProductosPendientes />
       </Grid>
 
     </Grid>
