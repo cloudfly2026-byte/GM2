@@ -29,7 +29,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class DashboardController {
 
-    public static final int TOTAL_REQUIRED_PRODUCT_FIELDS = 24;
+    public static final int TOTAL_REQUIRED_PRODUCT_FIELDS = 25;
 
     private final SolicitudRepository solicitudRepository;
     private final CustomerRepository customerRepository;
@@ -143,6 +143,7 @@ public class DashboardController {
         if (isBlank(product.getOrigin())) missing.add("Clasificación del riesgo");
         if (product.getProductType() == null || product.getProductType() <= 0) missing.add("Tipo de dispositivo");
         if (isUnselectedSelect(product.getClassification())) missing.add("Clasificación");
+        if (product.getCustomer() == null || product.getCustomer() <= 0) missing.add("Cliente");
         if (isUnselectedSelect(product.getStatus())) missing.add("Estado");
         if (isBlank(product.getVoltage())) missing.add("Voltaje");
         if (isBlank(product.getPower())) missing.add("Potencia");

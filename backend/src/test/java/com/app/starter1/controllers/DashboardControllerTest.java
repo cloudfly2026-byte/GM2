@@ -94,8 +94,9 @@ class DashboardControllerTest {
         IncompleteProductDTO dto = body.get(0);
         assertEquals(15L, dto.getId());
         assertEquals("Clinica Norte", dto.getCustomerName());
-        assertEquals(24, dto.getTotalRequired());
+        assertEquals(25, dto.getTotalRequired());
         assertEquals(20, dto.getMissingCount());
+        assertTrue(dto.getMissingFields().contains("Estado"));
         assertTrue(dto.getMissingFields().contains("Placa"));
         assertTrue(dto.getMissingFields().contains("Valor contable"));
         assertFalse(dto.getMissingFields().contains("Marca"));

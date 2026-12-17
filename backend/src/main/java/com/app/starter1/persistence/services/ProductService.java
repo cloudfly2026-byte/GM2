@@ -134,6 +134,49 @@ public class ProductService {
         return productRepository.save(existingProduct);
     }
 
+    /**
+     * Actualiza un producto desde el importador aplicando tanto valores nuevos como limpieza de celdas vacías
+     * únicamente para las columnas que fueron incluidas/mapeadas en el archivo importado.
+     */
+    public Product actualizarProductoImportado(Long productId, Product incoming, java.util.Set<String> mappedFields) {
+        if (mappedFields == null || mappedFields.isEmpty()) {
+            return actualizarProducto(productId, incoming);
+        }
+        Product existingProduct = productRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Producto con ID " + productId + " no encontrado"));
+
+        // Los 4 obligatorios del importador nunca se vacían
+        if (incoming.getProductName() != null) existingProduct.setProductName(incoming.getProductName());
+        if (incoming.getBrand() != null) existingProduct.setBrand(incoming.getBrand());
+        if (incoming.getModel() != null) existingProduct.setModel(incoming.getModel());
+        if (incoming.getProductCode() != null) existingProduct.setProductCode(incoming.getProductCode());
+
+        if (mappedFields.contains("typeDevice") || incoming.getProductType() != null) existingProduct.setProductType(incoming.getProductType());
+        if (mappedFields.contains("licensePlate") || incoming.getLicensePlate() != null) existingProduct.setLicensePlate(incoming.getLicensePlate());
+        if (mappedFields.contains("productClass") || incoming.getProductClass() != null) existingProduct.setProductClass(incoming.getProductClass());
+        if (mappedFields.contains("classification") || incoming.getClassification() != null) existingProduct.setClassification(incoming.getClassification());
+        if (mappedFields.contains("status") || incoming.getStatus() != null) existingProduct.setStatus(incoming.getStatus());
+        if (mappedFields.contains("invimaRegister") || incoming.getInvimaRegister() != null) existingProduct.setInvimaRegister(incoming.getInvimaRegister());
+        if (mappedFields.contains("origin") || incoming.getOrigin() != null) existingProduct.setOrigin(incoming.getOrigin());
+        if (mappedFields.contains("voltage") || incoming.getVoltage() != null) existingProduct.setVoltage(incoming.getVoltage());
+        if (mappedFields.contains("power") || incoming.getPower() != null) existingProduct.setPower(incoming.getPower());
+        if (mappedFields.contains("frequency") || incoming.getFrequency() != null) existingProduct.setFrequency(incoming.getFrequency());
+        if (mappedFields.contains("amperage") || incoming.getAmperage() != null) existingProduct.setAmperage(incoming.getAmperage());
+        if (mappedFields.contains("purchaseDate") || incoming.getPurchaseDate() != null) existingProduct.setPurchaseDate(incoming.getPurchaseDate());
+        if (mappedFields.contains("bookValue") || incoming.getBookValue() != null) existingProduct.setBookValue(incoming.getBookValue());
+        if (mappedFields.contains("supplier") || incoming.getSupplier() != null) existingProduct.setSupplier(incoming.getSupplier());
+        if (mappedFields.contains("warranty") || incoming.getWarranty() != null) existingProduct.setWarranty(incoming.getWarranty());
+        if (mappedFields.contains("warrantyStartDate") || incoming.getWarrantyStartDate() != null) existingProduct.setWarrantyStartDate(incoming.getWarrantyStartDate());
+        if (mappedFields.contains("warrantyEndDate") || incoming.getWarrantyEndDate() != null) existingProduct.setWarrantyEndDate(incoming.getWarrantyEndDate());
+        if (mappedFields.contains("manual") || incoming.getManual() != null) existingProduct.setManual(incoming.getManual());
+        if (mappedFields.contains("datosMetrologicos") || incoming.getDatosMetrologicos() != null) existingProduct.setDatosMetrologicos(incoming.getDatosMetrologicos());
+        if (mappedFields.contains("periodicity") || incoming.getPeriodicity() != null) existingProduct.setPeriodicity(incoming.getPeriodicity());
+        if (mappedFields.contains("location") || incoming.getLocation() != null) existingProduct.setLocation(incoming.getLocation());
+        if (mappedFields.contains("placement") || incoming.getPlacement() != null) existingProduct.setPlacement(incoming.getPlacement());
+
+        return productRepository.save(existingProduct);
+    }
+
 
     private void eliminarImagen(Image imagen) {
         try {

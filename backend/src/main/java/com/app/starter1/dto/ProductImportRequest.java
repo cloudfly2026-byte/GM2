@@ -16,5 +16,7 @@ public class ProductImportRequest {
     private String idempotencyKey;
     private Long defaultCustomerId;
     @Builder.Default
+    private List<String> mappedFields = new ArrayList<>();
+    @Builder.Default
     private List<ProductImportRowRequest> rows = new ArrayList<>();
 }

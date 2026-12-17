@@ -99,7 +99,7 @@ const ProductosPendientes = () => {
           </div>
         )}
         {items.slice(0, limit).map(item => {
-          const total = item.totalRequired || 24
+          const total = item.totalRequired || 25
           const completed = Math.max(total - item.missingCount, 0)
           const percent = Math.round((completed / total) * 100)
           const color = percent < 40 ? 'error' : percent < 75 ? 'warning' : 'info'

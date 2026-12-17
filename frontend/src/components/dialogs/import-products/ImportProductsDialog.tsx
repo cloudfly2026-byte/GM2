@@ -251,12 +251,18 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     }
   }
 
-  const runServerValidation = async (targetSession: ImportSessionState | null = session) => {
+  const runServerValidation = async (
+    targetSession: ImportSessionState | null = session,
+    activeMappings: Record<string, string> = mappings
+  ) => {
     if (!targetSession) return
     const requestVersion = targetSession.dataVersion
     setValidating(true)
     setFileError(null)
     try {
+      const mappedFields = Object.entries(activeMappings)
+        .filter(([key, col]) => Boolean(col) && key !== 'customer')
+        .map(([key]) => key)
       const payload = {
         defaultCustomerId: canChooseCustomer
           ? defaultCustomerId
@@ -265,6 +271,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
           : ownCustomerId
             ? Number(ownCustomerId)
             : null,
+        mappedFields,
         rows: targetSession.rows.map(r => {
           const { customer: _ignoredCustomer, ...rowWithoutCustomer } = r.data
           return {
@@ -296,7 +303,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
       setEditingCell(null)
       setShowColumnRelation(false)
       setPage(0)
-      runServerValidation(nextSession)
+      runServerValidation(nextSession, sanitizedMappings)
     }
     guardManualEdits(apply)
   }
@@ -314,6 +321,9 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
     setCommitting(true)
     setFileError(null)
     try {
+      const mappedFields = Object.entries(mappings)
+        .filter(([key, col]) => Boolean(col) && key !== 'customer')
+        .map(([key]) => key)
       const payload = {
         idempotencyKey,
         defaultCustomerId: canChooseCustomer
@@ -323,6 +333,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
           : ownCustomerId
             ? Number(ownCustomerId)
             : null,
+        mappedFields,
         rows: session.rows.map(r => {
           const { customer: _ignoredCustomer, ...rowWithoutCustomer } = r.data
           return {

@@ -139,6 +139,10 @@ public class ProductImportService {
         Map<String, Integer> batchSerialSeen = new HashMap<>();
         Map<String, Integer> batchPlateSeen = new HashMap<>();
 
+        Set<String> mappedFields = request.getMappedFields() != null
+                ? new HashSet<>(request.getMappedFields())
+                : Collections.emptySet();
+
         List<ProductImportRowResult> results = new ArrayList<>();
         int validCount = 0;
         int updateCount = 0;
@@ -285,6 +289,7 @@ public class ProductImportService {
                 Map<String, Map<String, String>> changes = computeChanges(
                         matchedExisting,
                         row,
+                        mappedFields,
                         typeDeviceId,
                         classificationCode,
                         statusCode,
@@ -351,7 +356,9 @@ public class ProductImportService {
                         .build();
 
                 try {
-                    Product saved = productService.actualizarProducto(matchedExisting.getId(), partialUpdate);
+                    Product saved = mappedFields.isEmpty()
+                            ? productService.actualizarProducto(matchedExisting.getId(), partialUpdate)
+                            : productService.actualizarProductoImportado(matchedExisting.getId(), partialUpdate, mappedFields);
                     updatedCount++;
                     results.add(ProductImportRowResult.builder()
                             .rowNumber(rowNumber)
@@ -404,7 +411,7 @@ public class ProductImportService {
                     .productType(typeDeviceId)
                     .productClass(trimOrEmpty(row.getProductClass()))
                     .classification(classificationCode)
-                    .status(statusCode != null ? statusCode : "2")
+                    .status(statusCode)
                     .voltage(trimOrEmpty(row.getVoltage()))
                     .power(trimOrEmpty(row.getPower()))
                     .frequency(trimOrEmpty(row.getFrequency()))
@@ -466,6 +473,7 @@ public class ProductImportService {
     private Map<String, Map<String, String>> computeChanges(
             Product existing,
             ProductImportRowRequest row,
+            Set<String> mappedFields,
             Long typeDeviceId,
             String classificationCode,
             String statusCode,
@@ -476,59 +484,76 @@ public class ProductImportService {
             Long bookValue
     ) {
         Map<String, Map<String, String>> changes = new LinkedHashMap<>();
-        diffString("productName", existing.getProductName(), row.getProductName(), changes);
-        diffString("brand", existing.getBrand(), row.getBrand(), changes);
-        diffString("model", existing.getModel(), row.getModel(), changes);
-        diffString("productCode", existing.getProductCode(), row.getProductCode(), changes);
-        diffString("licensePlate", existing.getLicensePlate(), row.getLicensePlate(), changes);
-        diffString("location", existing.getLocation(), row.getLocation(), changes);
-        diffString("placement", existing.getPlacement(), row.getPlacement(), changes);
-        diffString("invimaRegister", existing.getInvimaRegister(), row.getInvimaRegister(), changes);
-        diffString("origin", existing.getOrigin(), row.getOrigin(), changes);
-        diffString("productClass", existing.getProductClass(), row.getProductClass(), changes);
-        diffString("voltage", existing.getVoltage(), row.getVoltage(), changes);
-        diffString("power", existing.getPower(), row.getPower(), changes);
-        diffString("frequency", existing.getFrequency(), row.getFrequency(), changes);
-        diffString("amperage", existing.getAmperage(), row.getAmperage(), changes);
-        diffString("supplier", existing.getSupplier(), row.getSupplier(), changes);
-        diffString("warranty", existing.getWarranty(), row.getWarranty(), changes);
-        diffString("manual", existing.getManual(), row.getManual(), changes);
-        diffString("datosMetrologicos", existing.getDatosMetrologicos(), row.getDatosMetrologicos(), changes);
+        // Los 4 obligatorios del importador nunca se vacían en actualización
+        diffString("productName", existing.getProductName(), row.getProductName(), false, changes);
+        diffString("brand", existing.getBrand(), row.getBrand(), false, changes);
+        diffString("model", existing.getModel(), row.getModel(), false, changes);
+        diffString("productCode", existing.getProductCode(), row.getProductCode(), false, changes);
 
-        if (typeDeviceId != null && !Objects.equals(existing.getProductType(), typeDeviceId)) {
-            changes.put("typeDevice", pair(str(existing.getProductType()), String.valueOf(typeDeviceId)));
-        }
-        if (classificationCode != null && !Objects.equals(existing.getClassification(), classificationCode)) {
-            changes.put("classification", pair(str(existing.getClassification()), classificationCode));
-        }
-        if (statusCode != null && !Objects.equals(existing.getStatus(), statusCode)) {
-            changes.put("status", pair(str(existing.getStatus()), statusCode));
-        }
-        if (periodicityCode != null && !Objects.equals(existing.getPeriodicity(), periodicityCode)) {
-            changes.put("periodicity", pair(str(existing.getPeriodicity()), periodicityCode));
-        }
-        if (purchaseDate != null && !Objects.equals(existing.getPurchaseDate(), purchaseDate)) {
-            changes.put("purchaseDate", pair(str(existing.getPurchaseDate()), purchaseDate.toString()));
-        }
-        if (warrantyStartDate != null && !Objects.equals(existing.getWarrantyStartDate(), warrantyStartDate)) {
-            changes.put("warrantyStartDate", pair(str(existing.getWarrantyStartDate()), warrantyStartDate.toString()));
-        }
-        if (warrantyEndDate != null && !Objects.equals(existing.getWarrantyEndDate(), warrantyEndDate)) {
-            changes.put("warrantyEndDate", pair(str(existing.getWarrantyEndDate()), warrantyEndDate.toString()));
-        }
-        if (bookValue != null && !Objects.equals(existing.getBookValue(), bookValue)) {
-            changes.put("bookValue", pair(str(existing.getBookValue()), String.valueOf(bookValue)));
-        }
+        diffString("licensePlate", existing.getLicensePlate(), row.getLicensePlate(), mappedFields.contains("licensePlate"), changes);
+        diffString("location", existing.getLocation(), row.getLocation(), mappedFields.contains("location"), changes);
+        diffString("placement", existing.getPlacement(), row.getPlacement(), mappedFields.contains("placement"), changes);
+        diffString("invimaRegister", existing.getInvimaRegister(), row.getInvimaRegister(), mappedFields.contains("invimaRegister"), changes);
+        diffString("origin", existing.getOrigin(), row.getOrigin(), mappedFields.contains("origin"), changes);
+        diffString("productClass", existing.getProductClass(), row.getProductClass(), mappedFields.contains("productClass"), changes);
+        diffString("voltage", existing.getVoltage(), row.getVoltage(), mappedFields.contains("voltage"), changes);
+        diffString("power", existing.getPower(), row.getPower(), mappedFields.contains("power"), changes);
+        diffString("frequency", existing.getFrequency(), row.getFrequency(), mappedFields.contains("frequency"), changes);
+        diffString("amperage", existing.getAmperage(), row.getAmperage(), mappedFields.contains("amperage"), changes);
+        diffString("supplier", existing.getSupplier(), row.getSupplier(), mappedFields.contains("supplier"), changes);
+        diffString("warranty", existing.getWarranty(), row.getWarranty(), mappedFields.contains("warranty"), changes);
+        diffString("manual", existing.getManual(), row.getManual(), mappedFields.contains("manual"), changes);
+        diffString("datosMetrologicos", existing.getDatosMetrologicos(), row.getDatosMetrologicos(), mappedFields.contains("datosMetrologicos"), changes);
+
+        diffObject("typeDevice", existing.getProductType(), typeDeviceId, mappedFields.contains("typeDevice"), changes);
+        diffSelect("classification", existing.getClassification(), classificationCode, mappedFields.contains("classification"), changes);
+        diffSelect("status", existing.getStatus(), statusCode, mappedFields.contains("status"), changes);
+        diffSelect("periodicity", existing.getPeriodicity(), periodicityCode, mappedFields.contains("periodicity"), changes);
+        diffObject("purchaseDate", existing.getPurchaseDate(), purchaseDate, mappedFields.contains("purchaseDate"), changes);
+        diffObject("warrantyStartDate", existing.getWarrantyStartDate(), warrantyStartDate, mappedFields.contains("warrantyStartDate"), changes);
+        diffObject("warrantyEndDate", existing.getWarrantyEndDate(), warrantyEndDate, mappedFields.contains("warrantyEndDate"), changes);
+        diffObject("bookValue", existing.getBookValue(), bookValue, mappedFields.contains("bookValue"), changes);
 
         return changes;
     }
 
-    private void diffString(String field, String current, String incoming, Map<String, Map<String, String>> changes) {
-        if (!isNotBlank(incoming)) return;
+    private void diffString(String field, String current, String incoming, boolean clearWhenBlank, Map<String, Map<String, String>> changes) {
         String curTrim = current == null ? "" : current.trim();
+        if (!isNotBlank(incoming)) {
+            if (clearWhenBlank && !curTrim.isEmpty()) {
+                changes.put(field, pair(curTrim, ""));
+            }
+            return;
+        }
         String incTrim = incoming.trim();
         if (!curTrim.equals(incTrim)) {
             changes.put(field, pair(curTrim, incTrim));
+        }
+    }
+
+    private void diffSelect(String field, String current, String incoming, boolean clearWhenNull, Map<String, Map<String, String>> changes) {
+        String curNorm = (current == null || current.trim().isEmpty() || "0".equals(current.trim())) ? "" : current.trim();
+        if (incoming == null) {
+            if (clearWhenNull && !curNorm.isEmpty()) {
+                changes.put(field, pair(curNorm, ""));
+            }
+            return;
+        }
+        if (!Objects.equals(curNorm, incoming)) {
+            changes.put(field, pair(curNorm, incoming));
+        }
+    }
+
+    private void diffObject(String field, Object current, Object incoming, boolean clearWhenNull, Map<String, Map<String, String>> changes) {
+        boolean curPresent = current != null && !(current instanceof Long && ((Long) current) <= 0L);
+        if (incoming == null) {
+            if (clearWhenNull && curPresent) {
+                changes.put(field, pair(str(current), ""));
+            }
+            return;
+        }
+        if (!Objects.equals(current, incoming)) {
+            changes.put(field, pair(curPresent ? str(current) : "", str(incoming)));
         }
     }
 

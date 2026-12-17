@@ -407,4 +407,62 @@ class ProductImportServiceTest {
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
                 () -> importService.validate(req, "usuario_basico"));
     }
+
+    @Test
+    @DisplayName("Si una columna mapeada (ej. Estado) viene vacía al actualizar un producto existente, limpia el campo para que quede pendiente")
+    void commit_clearsMappedFieldWhenCellIsBlankOnExistingProduct() {
+        when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
+        stubCommonCatalogs();
+
+        Product existing = completeExistingProduct(55L, "00012345", "00456", "Medellín");
+        when(productRepository.findByCustomer(10L)).thenReturn(List.of(existing));
+        when(productService.actualizarProductoImportado(eq(55L), any(Product.class), anySet())).thenAnswer(inv -> {
+            Product incoming = inv.getArgument(1);
+            existing.setStatus(incoming.getStatus());
+            return existing;
+        });
+
+        ProductImportRowRequest rowWithoutStatus = validRow(2, "00012345", "00456");
+        rowWithoutStatus.setStatus(""); // se borró Estado en la plantilla
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setIdempotencyKey("clear-status-1");
+        req.setMappedFields(List.of("productName", "brand", "model", "productCode", "licensePlate", "status"));
+        req.setRows(List.of(rowWithoutStatus));
+
+        ProductImportResponse valRes = importService.validate(req, "ingenieria");
+        assertEquals(1, valRes.getUpdateCount());
+        assertEquals("UPDATE", valRes.getRows().get(0).getStatus());
+        assertTrue(valRes.getRows().get(0).getChanges().containsKey("status"));
+        assertEquals("2", valRes.getRows().get(0).getChanges().get("status").get("before"));
+        assertEquals("", valRes.getRows().get(0).getChanges().get("status").get("after"));
+
+        ProductImportResponse commitRes = importService.commit(req, "ingenieria");
+        assertEquals(1, commitRes.getUpdatedCount());
+        verify(productService).actualizarProductoImportado(eq(55L), argThat(p -> p.getStatus() == null), anySet());
+    }
+
+    @Test
+    @DisplayName("Producto nuevo importado sin Estado guarda status null (no inventa Activo) para quedar en pendientes")
+    void commit_newProductWithoutStatusSavesNullStatus() {
+        when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
+        stubCommonCatalogs();
+        when(productService.guardarProductoConContrato(any(Product.class), eq(10L))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductImportRowRequest minimal = new ProductImportRowRequest();
+        minimal.setRowNumber(2);
+        minimal.setProductName("Monitor Basico");
+        minimal.setBrand("MINDRAY");
+        minimal.setModel("MEC1200");
+        minimal.setProductCode("SER-NO-STATUS");
+        minimal.setCustomer("10");
+
+        ProductImportRequest req = new ProductImportRequest();
+        req.setIdempotencyKey("new-no-status-1");
+        req.setRows(List.of(minimal));
+
+        ProductImportResponse res = importService.commit(req, "ingenieria");
+        assertEquals(1, res.getCreatedCount());
+        verify(productService).guardarProductoConContrato(argThat(p -> p.getStatus() == null), eq(10L));
+    }
 }
