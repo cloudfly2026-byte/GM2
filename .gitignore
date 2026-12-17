@@ -38,3 +38,6 @@
 
 # Local reference template (not tracked in repo)
 /vuexy/
+
+# Listas de problemas locales
+problemas*.xlsx

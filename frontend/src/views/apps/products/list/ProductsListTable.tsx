@@ -44,7 +44,11 @@ import ImportProductsDialog from '@/components/dialogs/import-products/ImportPro
 import ProductColumnMenu from './ProductColumnMenu'
 import TableFilters from './TableFilters'
 import { useProductPreferences } from './useProductPreferences'
-import { clearProductFilters } from '@/utils/productTablePreferences'
+import {
+  clearProductFilters,
+  normalizeProductColumnOrder,
+  reorderProductColumns
+} from '@/utils/productTablePreferences'
 import {
   PRODUCT_FIELDS,
   compareProductValues,
@@ -156,6 +160,8 @@ const ProductsListTable = ({ reload, tableData }: any) => {
   const canManageProducts = Boolean(
     userMethods.isRole('SUPERADMIN') || userMethods.isRole('BIOMEDICAL') || userMethods.isRole('ADMIN')
   )
+  const [draggedColumnId, setDraggedColumnId] = useState<string | null>(null)
+  const [dragOverColumnId, setDragOverColumnId] = useState<string | null>(null)
   const globalFilter = preferences.globalFilter
   const setGlobalFilter = (value: any) =>
     setPreferences(previous => ({
@@ -226,6 +232,18 @@ const ProductsListTable = ({ reload, tableData }: any) => {
     () => (isGlobalRole ? PRODUCT_FIELDS : PRODUCT_FIELDS.filter(field => field.key !== 'customer')),
     [isGlobalRole]
   )
+  const validDataColumnIds = useMemo(() => visibleFields.map(field => field.key), [visibleFields])
+  const columnOrder = useMemo(
+    () => normalizeProductColumnOrder(preferences.columnOrder, validDataColumnIds),
+    [preferences.columnOrder, validDataColumnIds]
+  )
+
+  const handleReorderColumn = (sourceId: string, targetId: string) => {
+    setPreferences(previous => ({
+      ...previous,
+      columnOrder: reorderProductColumns(previous.columnOrder, sourceId, targetId, validDataColumnIds)
+    }))
+  }
 
   const columns = useMemo<ColumnDef<ProductTypeWithAction, any>[]>(
     () => [
@@ -373,9 +391,11 @@ const ProductsListTable = ({ reload, tableData }: any) => {
       globalFilter,
       sorting: preferences.sorting,
       columnFilters: preferences.columnFilters,
+      columnOrder,
       columnVisibility: {
         ...defaultVisibility,
         ...preferences.columnVisibility,
+        ...(isGlobalRole ? {} : { customer: false }),
         select: true,
         action: true,
         productName: true
@@ -398,6 +418,15 @@ const ProductsListTable = ({ reload, tableData }: any) => {
           ? value(previous.columnFilters)
           : value) as typeof previous.columnFilters
       })),
+    onColumnOrderChange: value =>
+      setPreferences(previous => {
+        const current = normalizeProductColumnOrder(previous.columnOrder, validDataColumnIds)
+        const nextOrder = typeof value === 'function' ? value(current) : value
+        return {
+          ...previous,
+          columnOrder: normalizeProductColumnOrder(nextOrder, validDataColumnIds)
+        }
+      }),
     onColumnVisibilityChange: value =>
       setPreferences(previous => {
         const nextVisibility =
@@ -543,29 +572,87 @@ const ProductsListTable = ({ reload, tableData }: any) => {
             <thead>
               {table.getHeaderGroups().map(headerGroup => (
                 <tr key={headerGroup.id}>
-                  {headerGroup.headers.map(header => (
-                    <th key={header.id}>
-                      {header.isPlaceholder ? null : (
-                        <div className='flex items-center justify-between gap-1 whitespace-nowrap'>
-                          <div
-                            className={classnames('flex items-center gap-1', {
-                              'cursor-pointer select-none': header.column.getCanSort()
-                            })}
-                            onClick={header.column.getToggleSortingHandler()}
-                          >
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                            {{
-                              asc: <i className='tabler-chevron-up text-lg' />,
-                              desc: <i className='tabler-chevron-down text-lg' />
-                            }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
+                  {headerGroup.headers.map(header => {
+                    const isReorderable = !['select', 'action'].includes(header.column.id)
+                    const isDragging = draggedColumnId === header.column.id
+                    const isDragOver = dragOverColumnId === header.column.id
+
+                    return (
+                      <th
+                        key={header.id}
+                        draggable={isReorderable}
+                        onDragStart={e => {
+                          if (!isReorderable) return
+                          setDraggedColumnId(header.column.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', header.column.id)
+                        }}
+                        onDragOver={e => {
+                          if (!isReorderable || !draggedColumnId || draggedColumnId === header.column.id) return
+                          e.preventDefault()
+                          e.dataTransfer.dropEffect = 'move'
+                          if (dragOverColumnId !== header.column.id) {
+                            setDragOverColumnId(header.column.id)
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverColumnId === header.column.id) {
+                            setDragOverColumnId(null)
+                          }
+                        }}
+                        onDrop={e => {
+                          if (!isReorderable) return
+                          e.preventDefault()
+                          const sourceId = draggedColumnId || e.dataTransfer.getData('text/plain')
+                          if (sourceId && sourceId !== header.column.id) {
+                            handleReorderColumn(sourceId, header.column.id)
+                          }
+                          setDraggedColumnId(null)
+                          setDragOverColumnId(null)
+                        }}
+                        onDragEnd={() => {
+                          setDraggedColumnId(null)
+                          setDragOverColumnId(null)
+                        }}
+                        style={{
+                          opacity: isDragging ? 0.45 : 1,
+                          boxShadow: isDragOver ? 'inset 3px 0 0 var(--mui-palette-primary-main)' : undefined,
+                          backgroundColor: isDragOver ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : undefined,
+                          transition: 'background-color 120ms ease, opacity 120ms ease'
+                        }}
+                      >
+                        {header.isPlaceholder ? null : (
+                          <div className='flex items-center justify-between gap-1 whitespace-nowrap'>
+                            <div
+                              className={classnames('flex items-center gap-1', {
+                                'cursor-pointer select-none': header.column.getCanSort()
+                              })}
+                              onClick={header.column.getToggleSortingHandler()}
+                            >
+                              {isReorderable && (
+                                <Tooltip title='Arrastra para mover esta columna'>
+                                  <i
+                                    className='tabler-grip-vertical text-sm text-textSecondary opacity-60 cursor-grab'
+                                    aria-hidden='true'
+                                  />
+                                </Tooltip>
+                              )}
+                              {flexRender(header.column.columnDef.header, header.getContext())}
+                              {{
+                                asc: <i className='tabler-chevron-up text-lg' />,
+                                desc: <i className='tabler-chevron-down text-lg' />
+                              }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
+                            </div>
+                            {isReorderable && (
+                              <span draggable={false} onMouseDown={e => e.stopPropagation()}>
+                                <ProductColumnMenu table={table} column={header.column} formatContext={formatContext} />
+                              </span>
+                            )}
                           </div>
-                          {!['select', 'action'].includes(header.column.id) && (
-                            <ProductColumnMenu table={table} column={header.column} formatContext={formatContext} />
-                          )}
-                        </div>
-                      )}
-                    </th>
-                  ))}
+                        )}
+                      </th>
+                    )
+                  })}
                 </tr>
               ))}
             </thead>

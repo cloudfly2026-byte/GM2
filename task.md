@@ -70,6 +70,16 @@ Plan: [PLAN_IMPLEMENTACION.md](PLAN_IMPLEMENTACION.md). Rama: `desarrollo`.
 - [ ] Revisar diff y documentar resultados y límites.
 - [ ] Organizar commits solo en desarrollo.
 
+## Problemas reportados (problemas gm2.xlsx)
+
+- [x] No carga la imagen en hoja de vida (2bcc5c56).
+- [x] No borra reportes ADMIN/SUPERADMIN (499382e1).
+- [x] No cambia etiqueta en reportes (499382e1).
+- [x] No carga los archivos (499382e1).
+- [x] USER no puede crear, editar, exportar ni importar equipos (69f644ec).
+- [x] Subir archivos Excel o Word (499382e1).
+- [x] Filtro con varios ítems (93178525).
+- [x] SUPERADMIN y BIOMEDICAL ven la columna Cliente; se mantiene reordenar columnas arrastrando.
 ## Registro de ejecución
 
 - 2026-12-07: asistencia con IA registrada como mejora futura, fuera de alcance. Despliegue de prueba bloqueado al crear la carpeta de destino durante SCP; no se actualizaron contenedores en esta ejecución.
