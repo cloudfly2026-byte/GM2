@@ -41,7 +41,8 @@ const TableFilters = ({
   onCustomerChange: (value: string) => void
 }) => {
   const [customers, setCustomers] = useState<any[]>([])
-  const [isGlobalRole, setIsGlobalRole] = useState(false)
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const [isCustomerScopedRole, setIsCustomerScopedRole] = useState(false)
   const [ownCustomerId, setOwnCustomerId] = useState('')
 
   const selectedStatuses = useMemo(() => parseSelectionList(status, '0'), [status])
@@ -54,11 +55,11 @@ const TableFilters = ({
       const matchStatus =
         selectedStatuses.length > 0 ? selectedStatuses.includes(String(product.status)) : true
 
-      const matchCustomer = isGlobalRole
+      const matchCustomer = isSuperAdmin
         ? selectedCustomers.length > 0
           ? selectedCustomers.includes(String(product.customer))
           : true
-        : ownCustomerId
+        : isCustomerScopedRole && ownCustomerId
           ? String(product.customer) === String(ownCustomerId)
           : true
 
@@ -66,7 +67,7 @@ const TableFilters = ({
     })
 
     setData(filteredData)
-  }, [selectedStatuses, selectedCustomers, tableData, setData, isGlobalRole, ownCustomerId])
+  }, [selectedStatuses, selectedCustomers, tableData, setData, isSuperAdmin, isCustomerScopedRole, ownCustomerId])
 
   const fetchCustomers = async () => {
     try {
@@ -90,10 +91,12 @@ const TableFilters = ({
 
   useEffect(() => {
     const user = userMethods.getUserLogin()
-    const global = Boolean(
+    const superAdmin = Boolean(user?.roles?.some((r: any) => r.roleEnum === 'SUPERADMIN'))
+    const globalRole = Boolean(
       user?.roles?.some((r: any) => r.roleEnum === 'SUPERADMIN' || r.roleEnum === 'BIOMEDICAL')
     )
-    setIsGlobalRole(global)
+    setIsSuperAdmin(superAdmin)
+    setIsCustomerScopedRole(!globalRole)
     setOwnCustomerId(user?.customer?.id ? String(user.customer.id) : '')
     fetchCustomers()
   }, [])
@@ -140,8 +143,8 @@ const TableFilters = ({
           </CustomTextField>
         </Grid>
 
-        {/* Filtro por cliente (multi-ítem para SUPERADMIN y BIOMEDICAL) */}
-        {isGlobalRole && (
+        {/* Filtro por cliente (multi-ítem solo para SUPERADMIN) */}
+        {isSuperAdmin && (
           <Grid item xs={12} sm={6}>
             <CustomTextField
               select

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { emptyProductPreferences, readProductPreferences, saveProductPreferences, clearProductFilters } from '../src/utils/productTablePreferences'
+import {
+  emptyProductPreferences,
+  readProductPreferences,
+  saveProductPreferences,
+  clearProductFilters,
+  normalizeProductColumnOrder,
+  reorderProductColumns
+} from '../src/utils/productTablePreferences'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -71,4 +78,21 @@ test('persiste filtros multi-ítem (in) e ignora valores inválidos en arreglo v
     columnFilters: [{ id: 'brand', value: { operator: 'in', value: '', values: [123] } }]
   })
   assert.deepEqual(readProductPreferences({ getItem: () => corrupted }, 'ana'), emptyProductPreferences())
+})
+
+test('reordena columnas arrastrables manteniendo select al inicio y action al final y persiste el orden', () => {
+  const valid = ['productName', 'brand', 'model', 'productCode']
+  assert.deepEqual(normalizeProductColumnOrder([], valid), ['select', 'productName', 'brand', 'model', 'productCode', 'action'])
+
+  const reordered = reorderProductColumns([], 'productCode', 'brand', valid)
+  assert.deepEqual(reordered, ['select', 'productName', 'productCode', 'brand', 'model', 'action'])
+
+  // Ignora columnas fijas (select/action) o destino igual
+  assert.deepEqual(reorderProductColumns(reordered, 'select', 'brand', valid), reordered)
+  assert.deepEqual(reorderProductColumns(reordered, 'brand', 'action', valid), reordered)
+
+  const storage = memory()
+  const state = { ...emptyProductPreferences(), columnOrder: reordered }
+  saveProductPreferences(storage, 'super', state)
+  assert.deepEqual(readProductPreferences(storage, 'super').columnOrder, reordered)
 })
