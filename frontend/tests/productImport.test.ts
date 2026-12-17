@@ -47,6 +47,17 @@ test('CA09: genera plantilla XLSX sin columna Cliente, con hoja Catalogos con de
   assert.equal(prodSheet.getCell(2, statusCol).dataValidation?.type, 'list')
   assert.equal(prodSheet.getCell(2, statusCol).dataValidation?.formulae?.[0], '=Catalogos!$C$2:$C$3')
   assert.equal(prodSheet.getCell(2, typeCol).dataValidation?.formulae?.[0], '=Catalogos!$A$2:$A$3')
+
+  // Solo Nombre, Marca, Modelo y Número de serie son obligatorios y resaltados en amarillo
+  const guideSheet = wb.getWorksheet('Instrucciones')!
+  const requiredInGuide = guideSheet
+    .getRows(2, guideSheet.rowCount - 1)!
+    .filter(r => r.getCell(2).value === 'Sí')
+    .map(r => r.getCell(1).value)
+  assert.deepEqual(requiredInGuide, ['Nombre', 'Marca', 'Modelo', 'Número de serie'])
+  assert.equal((prodSheet.getRow(1).getCell(1).fill as any)?.fgColor?.argb, 'FFFFFF00')
+  assert.equal((prodSheet.getRow(1).getCell(4).fill as any)?.fgColor?.argb, 'FFFFFF00')
+  assert.equal((prodSheet.getRow(1).getCell(5).fill as any)?.fgColor?.argb, undefined)
 })
 
 test('CA10 y CA22: Excel personalizado sugiere relaciones con ejemplos y bloquea obligatorios faltantes o duplicados', async () => {

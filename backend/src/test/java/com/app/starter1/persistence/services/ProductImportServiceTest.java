@@ -138,8 +138,8 @@ class ProductImportServiceTest {
     }
 
     @Test
-    @DisplayName("CA12: producto NUEVO incompleto exige todos los campos obligatorios del formulario de productos")
-    void validate_enforcesAllFormRequiredFieldsOnNewProduct() {
+    @DisplayName("CA12: producto NUEVO solo exige Nombre, Marca, Modelo y Número de serie y permite omitir el resto")
+    void validate_enforcesOnlyFourRequiredFieldsOnNewProduct() {
         when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
         stubCommonCatalogs();
 
@@ -149,22 +149,28 @@ class ProductImportServiceTest {
         incompleteNew.setProductCode("SER-INCOMP-1");
         incompleteNew.setCustomer("10");
 
+        ProductImportRowRequest minimalValid = new ProductImportRowRequest();
+        minimalValid.setRowNumber(3);
+        minimalValid.setProductName("Monitor Basico");
+        minimalValid.setBrand("MINDRAY");
+        minimalValid.setModel("MEC1200");
+        minimalValid.setProductCode("SER-MIN-1");
+        minimalValid.setCustomer("10");
+
         ProductImportRequest req = new ProductImportRequest();
-        req.setRows(List.of(incompleteNew));
+        req.setRows(List.of(incompleteNew, minimalValid));
 
         ProductImportResponse res = importService.validate(req, "ingenieria");
 
-        assertEquals(0, res.getValidCount());
+        assertEquals(1, res.getValidCount());
         assertEquals(1, res.getErrorCount());
         Map<String, String> errs = res.getRows().get(0).getErrors();
         assertTrue(errs.containsKey("brand"));
-        assertTrue(errs.containsKey("typeDevice"));
-        assertTrue(errs.containsKey("classification"));
-        assertTrue(errs.containsKey("status"));
-        assertTrue(errs.containsKey("voltage"));
-        assertTrue(errs.containsKey("purchaseDate"));
-        assertTrue(errs.containsKey("bookValue"));
-        assertTrue(errs.containsKey("periodicity"));
+        assertTrue(errs.containsKey("model"));
+        assertFalse(errs.containsKey("voltage"));
+        assertFalse(errs.containsKey("purchaseDate"));
+        assertFalse(errs.containsKey("bookValue"));
+        assertEquals("VALID", res.getRows().get(1).getStatus());
     }
 
     private Product completeExistingProduct(Long id, String serial, String plate, String location) {
@@ -272,16 +278,16 @@ class ProductImportServiceTest {
     }
 
     @Test
-    @DisplayName("CA12/CA14: UPDATE rechaza formatos inválidos y campos obligatorios faltantes en el producto resultante")
+    @DisplayName("CA12/CA14: UPDATE valida formatos inválidos si vienen en el Excel y exige los 4 obligatorios en el resultante")
     void validate_enforcesRequiredAndFormatOnUpdate() {
         when(userRepository.findUserEntityByUsername("ingenieria")).thenReturn(Optional.of(superAdminUser));
         stubCommonCatalogs();
 
-        // Producto existente al que le falta voltaje y fecha de compra en BD
-        Product incompleteExisting = completeExistingProduct(60L, "SER-UPD-ERR", "PL-UPD", "Bogotá");
-        incompleteExisting.setVoltage(null);
-        incompleteExisting.setPurchaseDate(null);
-        when(productRepository.findByCustomer(10L)).thenReturn(List.of(incompleteExisting));
+        // Producto existente sin campos opcionales (voltaje/fecha) pero con Marca/Modelo/Serie/Nombre completos
+        Product existingWithoutOptionals = completeExistingProduct(60L, "SER-UPD-ERR", "PL-UPD", "Bogotá");
+        existingWithoutOptionals.setVoltage(null);
+        existingWithoutOptionals.setPurchaseDate(null);
+        when(productRepository.findByCustomer(10L)).thenReturn(List.of(existingWithoutOptionals));
 
         ProductImportRowRequest updRow = new ProductImportRowRequest();
         updRow.setRowNumber(2);
@@ -298,8 +304,8 @@ class ProductImportServiceTest {
         assertEquals(0, res.getUpdateCount());
         assertEquals(1, res.getErrorCount());
         Map<String, String> errs = res.getRows().get(0).getErrors();
-        assertTrue(errs.containsKey("voltage"));
-        assertTrue(errs.containsKey("purchaseDate"));
+        assertFalse(errs.containsKey("voltage"));
+        assertFalse(errs.containsKey("purchaseDate"));
         assertTrue(errs.containsKey("bookValue"));
     }
 

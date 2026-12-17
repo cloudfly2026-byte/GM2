@@ -20,7 +20,7 @@ export type ImportFieldDefinition = {
   synonyms: string[]
 }
 
-const REQUIRED_KEYS = new Set(['productName'])
+const REQUIRED_KEYS = new Set(['productName', 'brand', 'model', 'productCode'])
 
 const FIELD_SYNONYMS: Record<string, string[]> = {
   productName: ['nombre', 'equipo', 'producto', 'nombre del equipo', 'nombre producto', 'descripcion'],
@@ -117,7 +117,17 @@ export async function buildProductsImportTemplateWorkbook(
     width: Math.max(field.label.length + 6, 18)
   }))
 
-  sheet.getRow(1).font = { bold: true }
+  const headerRow = sheet.getRow(1)
+  headerRow.font = { bold: true }
+  fields.forEach((field, idx) => {
+    if (field.required) {
+      headerRow.getCell(idx + 1).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFFFF00' }
+      }
+    }
+  })
 
   const exampleValues: Record<string, string> = {
     productName: 'Monitor de signos vitales',

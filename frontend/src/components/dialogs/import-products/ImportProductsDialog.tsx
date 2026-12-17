@@ -694,7 +694,7 @@ export default function ImportProductsDialog({ open, onClose, onImported }: Impo
                     <Alert severity='warning' sx={{ mb: 2 }}>
                       {mappingCheck.missingRequired.length > 0 && (
                         <div>
-                          Asigna al menos el campo obligatorio:{' '}
+                          Asigna los campos obligatorios:{' '}
                           <strong>{mappingCheck.missingRequired.map(f => f.label).join(', ')}</strong>
                         </div>
                       )}
