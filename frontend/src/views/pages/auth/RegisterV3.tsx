@@ -36,6 +36,9 @@ const RegisterV3 = ({ id }: { id: string }) => {
   const [customersList, setCustomersList] = useState<any[]>([])
   const [roleList, setRoleList] = useState<any[]>([])
   const [userData, setUserData] = useState<any>(null)
+  const isEditingExistingSuperAdmin = Boolean(
+    isEditing && userData?.roles?.some((r: any) => r?.roleEnum === 'SUPERADMIN')
+  )
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
   const [pendingSubmitData, setPendingSubmitData] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -331,6 +334,7 @@ const RegisterV3 = ({ id }: { id: string }) => {
                           {...field}
                           select
                           fullWidth
+                          disabled={isEditingExistingSuperAdmin}
                           value={field.value ?? ''}
                           onChange={e => {
                             field.onChange(e.target.value)
@@ -338,7 +342,10 @@ const RegisterV3 = ({ id }: { id: string }) => {
                           }}
                           label='Cliente'
                           error={Boolean(errors.customer)}
-                          helperText={errors.customer?.message}
+                          helperText={
+                            errors.customer?.message ||
+                            (isEditingExistingSuperAdmin ? 'El SUPERADMIN pertenece exclusivamente a Equibiomedic' : undefined)
+                          }
                         >
                           {customersList.map(item => (
                             <MenuItem key={item.id} value={String(item.id)}>
@@ -369,14 +376,25 @@ const RegisterV3 = ({ id }: { id: string }) => {
                             roles: roleList.filter(item => String(item.id) === String(e.target.value))
                           }))
                         }}
+                        disabled={isEditingExistingSuperAdmin}
                         label='Rol'
                         error={Boolean(errors.role)}
-                        helperText={errors.role?.message}
+                        helperText={
+                          errors.role?.message ||
+                          (isEditingExistingSuperAdmin ? 'El rol SUPERADMIN es único y no se puede reasignar' : undefined)
+                        }
                       >
                         {roleList.map((item: any) => {
+                          if (item.roleEnum === 'SUPERADMIN') {
+                            return isEditingExistingSuperAdmin ? (
+                              <MenuItem key={item.id} value={String(item.id)}>
+                                {item.roleEnum}
+                              </MenuItem>
+                            ) : null
+                          }
                           if (
                             userMethods.isRole('SUPERADMIN') ||
-                            (userMethods.isRole('ADMIN') && item.roleEnum != 'SUPERADMIN' && item.roleEnum != 'BIOMEDICAL')
+                            (userMethods.isRole('ADMIN') && item.roleEnum !== 'BIOMEDICAL')
                           ) {
                             return (
                               <MenuItem key={item.id} value={String(item.id)}>
@@ -384,6 +402,7 @@ const RegisterV3 = ({ id }: { id: string }) => {
                               </MenuItem>
                             )
                           }
+                          return null
                         })}
                       </CustomTextField>
                     )}

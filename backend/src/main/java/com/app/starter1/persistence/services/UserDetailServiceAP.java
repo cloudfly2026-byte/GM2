@@ -113,6 +113,9 @@ public class UserDetailServiceAP implements UserDetailsService {
                 // Crear o actualizar el usuario
                 UserEntity userEntity;
                 if (isNew) {
+                        if (roleEntity.getRoleEnum() == RoleEnum.SUPERADMIN) {
+                                throw new IllegalArgumentException("No está permitido crear nuevos usuarios con el rol SUPERADMIN.");
+                        }
                         userEntity = new UserEntity();
                         userEntity.setUsername(request.getUsername());
                         userEntity.setEmail(request.getEmail());
@@ -125,6 +128,16 @@ public class UserDetailServiceAP implements UserDetailsService {
                 } else {
                         userEntity = userRepository.findById(request.getId())
                                         .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+
+                        boolean wasSuperAdmin = userEntity.getRoles() != null && userEntity.getRoles().stream()
+                                        .anyMatch(r -> r.getRoleEnum() == RoleEnum.SUPERADMIN);
+                        if (!wasSuperAdmin && roleEntity.getRoleEnum() == RoleEnum.SUPERADMIN) {
+                                throw new IllegalArgumentException("No está permitido asignar el rol SUPERADMIN a otros usuarios.");
+                        }
+                        if (wasSuperAdmin && (customer.getName() == null
+                                        || !customer.getName().toLowerCase().contains("equibiomedic"))) {
+                                throw new IllegalArgumentException("El usuario SUPERADMIN solo puede pertenecer a Equibiomedic.");
+                        }
 
                         // Si el usuario es actualmente ADMIN y se intenta cambiar a otro rol, validar que quede al menos un ADMIN en la empresa
                         boolean wasAdmin = userEntity.getRoles() != null && userEntity.getRoles().stream()
@@ -339,6 +352,9 @@ public class UserDetailServiceAP implements UserDetailsService {
                 String password = authCreateUserRequest.password();
                 String email = authCreateUserRequest.email();
                 List<String> rolesRequest = authCreateUserRequest.roleRequest().roleListName();
+                if (rolesRequest != null && rolesRequest.stream().anyMatch(r -> "SUPERADMIN".equalsIgnoreCase(r))) {
+                        throw new IllegalArgumentException("No está permitido registrar usuarios con el rol SUPERADMIN.");
+                }
 
                 // Verificar si el username ya existe
                 if (userRepository.existsByUsername(username)) {
