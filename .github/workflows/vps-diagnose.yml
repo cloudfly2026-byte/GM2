@@ -13,7 +13,7 @@ jobs:
     name: SSH Diagnose & Recover VPS
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect iptables, sysctl, container logs, and fix Docker networking
+      - name: Flush stale Docker iptables chains and restart Docker cleanly
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: '181.205.220.123'
@@ -21,51 +21,26 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           port: 5434
           script: |
-            echo "=== A. IP INTERFACES & SYSCTL ==="
-            ip -4 addr show
-            sysctl net.ipv4.ip_forward
-            ip route show
+            set -e
+            echo "=== 1. FLUSHING STALE DOCKER IPTABLES RULES & RESTARTING DOCKER ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -t nat -F DOCKER || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -F DOCKER || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -F DOCKER-ISOLATION-STAGE-1 || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -F DOCKER-ISOLATION-STAGE-2 || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -F DOCKER-FORWARD 2>/dev/null || true
 
-            echo "=== B. IPTABLES FILTER & NAT ==="
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S INPUT
-            echo "--- FORWARD ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S FORWARD
-            echo "--- DOCKER-USER / DOCKER-ISOLATION ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER-USER || true
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER-ISOLATION-STAGE-1 || true
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER-ISOLATION-STAGE-2 || true
-            echo "--- DOCKER FILTER ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER || true
-            echo "--- NAT PREROUTING & DOCKER ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -t nat -S PREROUTING
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl restart docker
+            sleep 15
+
+            echo "=== 2. VERIFY CLEAN IPTABLES NAT & FILTER ==="
             echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -t nat -S DOCKER
+            echo "---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER
 
-            echo "=== C. DIRECT TESTS: 127.0.0.1 vs BRIDGE IP vs PUBLIC IP ==="
-            curl -ksSI --max-time 3 -H "Host: gm2.equibiomedic.co" https://127.0.0.1/login 2>&1 || true
-            curl -sSI --max-time 3 http://127.0.0.1:3000/login 2>&1 || true
-            curl -sSI --max-time 3 http://172.18.0.2:3000/login 2>&1 || true
-            curl -ksSI --max-time 3 -H "Host: gm2.equibiomedic.co" https://172.18.0.10/login 2>&1 || true
+            echo "=== 3. VERIFY ALL CONTAINERS UP ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 
-            echo "=== D. APP CONTAINER LOGS (PROD & DEV) ==="
-            echo "--- gm2_app ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 20 gm2_app 2>&1 || true
-            echo "--- gm2-backend-spring-1 ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 25 gm2-backend-spring-1 2>&1 || true
-            echo "--- gm2dev-backend-spring_develop-1 ---"
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 25 gm2dev-backend-spring_develop-1 2>&1 || true
-
-            echo "=== E. FIX IF LOOPBACK/BRIDGE FAILS OR IP_FORWARD=0 ==="
-            if [ "$(sysctl -n net.ipv4.ip_forward)" != "1" ]; then
-              echo "Enabling net.ipv4.ip_forward=1"
-              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S sysctl -w net.ipv4.ip_forward=1
-            fi
-
-            if ! curl -ksSI --max-time 4 -H "Host: gm2.equibiomedic.co" https://127.0.0.1/login >/dev/null 2>&1; then
-              echo "Local 127.0.0.1:443 failed -> restarting docker daemon to rebuild iptables/bridges cleanly..."
-              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl restart docker
-              sleep 12
-              echo "=== POST-RESTART TESTS ==="
-              curl -ksSI --max-time 5 -H "Host: gm2.equibiomedic.co" https://127.0.0.1/login 2>&1 || true
-              curl -ksSI --max-time 5 -H "Host: www.equibiomedic.co" https://127.0.0.1/ 2>&1 || true
-              curl -ksSI --max-time 5 -H "Host: gm2dev.equibiomedic.co" https://127.0.0.1/login 2>&1 || true
-            fi
+            echo "=== 4. TEST VIA LAN IP (192.168.0.200) TO EXERCISE DNAT/FORWARD ==="
+            curl -ksSI --max-time 8 -H "Host: gm2.equibiomedic.co" https://192.168.0.200/login 2>&1 || true
+            curl -ksSI --max-time 8 -H "Host: www.equibiomedic.co" https://192.168.0.200/ 2>&1 || true
+            curl -ksSI --max-time 8 -H "Host: gm2dev.equibiomedic.co" https://192.168.0.200/login 2>&1 || true
