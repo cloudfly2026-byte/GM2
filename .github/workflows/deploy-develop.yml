@@ -136,15 +136,6 @@ jobs:
             # Log into ghcr.io to pull private images
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-            # Si quedaron contenedores de dev registrados bajo el proyecto antiguo "gm2", detenerlos sin tocar volumenes ni prod
-            for c in mysql_develop ollama gm2_app_develop gm2-backend-spring_develop-1 gm2-kafka-dev-1 gm2-zookeeper-dev-1; do
-              proj=$(echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$c" 2>/dev/null || true)
-              if [ "$proj" = "gm2" ]; then
-                echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker rm -f "$c" || true
-              fi
-            done
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker network rm gm2_kafka-net-dev 2>/dev/null || true
-
             echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker compose -p gm2dev -f docker-compose.develop.yml pull
             echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker compose -p gm2dev -f docker-compose.develop.yml stop backend-spring_develop gm2_develop || true
             echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker compose -p gm2dev -f docker-compose.develop.yml rm -f backend-spring_develop gm2_develop || true

@@ -1,11 +1,6 @@
 name: VPS Diagnose & Recover
 
 on:
-  push:
-    branches:
-      - desarrollo
-    paths:
-      - '.github/workflows/vps-diagnose.yml'
   workflow_dispatch:
 
 jobs:
