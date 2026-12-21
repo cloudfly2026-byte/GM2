@@ -1,0 +1,76 @@
+name: VPS Diagnose & Recover
+
+on:
+  push:
+    branches:
+      - desarrollo
+    paths:
+      - '.github/workflows/vps-diagnose.yml'
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    name: SSH Diagnose & Recover VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect and Recover VPS Services
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: '181.205.220.123'
+          username: 'server'
+          password: ${{ secrets.VPS_PASSWORD }}
+          port: 5434
+          script: |
+            echo "=== 1. SYSTEM & MEMORY & DISK ==="
+            uptime
+            free -h
+            df -h /
+
+            echo "=== 2. FIREWALL / IPTABLES / DOCKER SERVICE ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl is-active docker || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S ufw status || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S ss -tulpn | grep -E ':80 |:443 |:3000 |:9100 |:5434 ' || true
+
+            echo "=== 3. DOCKER CONTAINERS (BEFORE) ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}\t{{.Label "com.docker.compose.project"}}'
+
+            echo "=== 4. DOCKER NETWORKS ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker network ls
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker network inspect gm2_mired --format '{{range .Containers}}{{.Name}} ({{.IPv4Address}}) | {{end}}' || true
+
+            echo "=== 5. RECENT OOM / KERNEL / TRAEFIK LOGS ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S dmesg -T | grep -iE 'oom|killed process|out of memory' | tail -n 15 || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 40 traefik 2>&1 || true
+
+            echo "=== 6. CHECK COMPOSE DIRECTORIES ==="
+            ls -la /GM2 || true
+            ls -la /gm2dev || true
+            ls -la /media/backup/server/GM2 || true
+
+            echo "=== 7. RECOVER IF NEEDED ==="
+            if ! echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl is-active --quiet docker; then
+              echo "Docker inactive -> restarting docker..."
+              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl restart docker
+              sleep 5
+            fi
+
+            # Ensure traefik is running
+            if ! echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps --format '{{.Names}}' | grep -qx 'traefik'; then
+              echo "Traefik not running -> starting traefik..."
+              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker start traefik || true
+              sleep 3
+            fi
+
+            # Ensure prod stack in /GM2 is running
+            if [ -f /GM2/docker-compose.prod.yml ]; then
+              cd /GM2
+              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker compose -f docker-compose.prod.yml up -d || true
+            fi
+
+            sleep 5
+            echo "=== 8. DOCKER CONTAINERS (AFTER) & LOCAL CURL ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S ss -tulpn | grep -E ':80 |:443 |:3000 |:9100 ' || true
+            curl -ksSI --max-time 5 -H "Host: gm2.equibiomedic.co" https://181.205.220.123/login || true
+            curl -ksSI --max-time 5 -H "Host: www.equibiomedic.co" https://181.205.220.123/ || true
+            curl -ksSI --max-time 5 -H "Host: gm2dev.equibiomedic.co" https://181.205.220.123/login || true
