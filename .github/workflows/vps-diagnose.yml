@@ -13,7 +13,7 @@ jobs:
     name: SSH Diagnose & Recover VPS
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect and Recover VPS Services
+      - name: Inspect iptables, sysctl, container logs, and fix Docker networking
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: '181.205.220.123'
@@ -21,56 +21,51 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           port: 5434
           script: |
-            echo "=== 1. SYSTEM & MEMORY & DISK ==="
-            uptime
-            free -h
-            df -h /
+            echo "=== A. IP INTERFACES & SYSCTL ==="
+            ip -4 addr show
+            sysctl net.ipv4.ip_forward
+            ip route show
 
-            echo "=== 2. FIREWALL / IPTABLES / DOCKER SERVICE ==="
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl is-active docker || true
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S ufw status || true
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S ss -tulpn | grep -E ':80 |:443 |:3000 |:9100 |:5434 ' || true
+            echo "=== B. IPTABLES FILTER & NAT ==="
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S INPUT
+            echo "--- FORWARD ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S FORWARD
+            echo "--- DOCKER-USER / DOCKER-ISOLATION ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER-USER || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER-ISOLATION-STAGE-1 || true
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER-ISOLATION-STAGE-2 || true
+            echo "--- DOCKER FILTER ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -S DOCKER || true
+            echo "--- NAT PREROUTING & DOCKER ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -t nat -S PREROUTING
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S iptables -t nat -S DOCKER
 
-            echo "=== 3. DOCKER CONTAINERS (BEFORE) ==="
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}\t{{.Label "com.docker.compose.project"}}'
+            echo "=== C. DIRECT TESTS: 127.0.0.1 vs BRIDGE IP vs PUBLIC IP ==="
+            curl -ksSI --max-time 3 -H "Host: gm2.equibiomedic.co" https://127.0.0.1/login 2>&1 || true
+            curl -sSI --max-time 3 http://127.0.0.1:3000/login 2>&1 || true
+            curl -sSI --max-time 3 http://172.18.0.2:3000/login 2>&1 || true
+            curl -ksSI --max-time 3 -H "Host: gm2.equibiomedic.co" https://172.18.0.10/login 2>&1 || true
 
-            echo "=== 4. DOCKER NETWORKS ==="
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker network ls
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker network inspect gm2_mired --format '{{range .Containers}}{{.Name}} ({{.IPv4Address}}) | {{end}}' || true
+            echo "=== D. APP CONTAINER LOGS (PROD & DEV) ==="
+            echo "--- gm2_app ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 20 gm2_app 2>&1 || true
+            echo "--- gm2-backend-spring-1 ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 25 gm2-backend-spring-1 2>&1 || true
+            echo "--- gm2dev-backend-spring_develop-1 ---"
+            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 25 gm2dev-backend-spring_develop-1 2>&1 || true
 
-            echo "=== 5. RECENT OOM / KERNEL / TRAEFIK LOGS ==="
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S dmesg -T | grep -iE 'oom|killed process|out of memory' | tail -n 15 || true
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker logs --tail 40 traefik 2>&1 || true
+            echo "=== E. FIX IF LOOPBACK/BRIDGE FAILS OR IP_FORWARD=0 ==="
+            if [ "$(sysctl -n net.ipv4.ip_forward)" != "1" ]; then
+              echo "Enabling net.ipv4.ip_forward=1"
+              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S sysctl -w net.ipv4.ip_forward=1
+            fi
 
-            echo "=== 6. CHECK COMPOSE DIRECTORIES ==="
-            ls -la /GM2 || true
-            ls -la /gm2dev || true
-            ls -la /media/backup/server/GM2 || true
-
-            echo "=== 7. RECOVER IF NEEDED ==="
-            if ! echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl is-active --quiet docker; then
-              echo "Docker inactive -> restarting docker..."
+            if ! curl -ksSI --max-time 4 -H "Host: gm2.equibiomedic.co" https://127.0.0.1/login >/dev/null 2>&1; then
+              echo "Local 127.0.0.1:443 failed -> restarting docker daemon to rebuild iptables/bridges cleanly..."
               echo '${{ secrets.VPS_PASSWORD }}' | sudo -S systemctl restart docker
-              sleep 5
+              sleep 12
+              echo "=== POST-RESTART TESTS ==="
+              curl -ksSI --max-time 5 -H "Host: gm2.equibiomedic.co" https://127.0.0.1/login 2>&1 || true
+              curl -ksSI --max-time 5 -H "Host: www.equibiomedic.co" https://127.0.0.1/ 2>&1 || true
+              curl -ksSI --max-time 5 -H "Host: gm2dev.equibiomedic.co" https://127.0.0.1/login 2>&1 || true
             fi
-
-            # Ensure traefik is running
-            if ! echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps --format '{{.Names}}' | grep -qx 'traefik'; then
-              echo "Traefik not running -> starting traefik..."
-              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker start traefik || true
-              sleep 3
-            fi
-
-            # Ensure prod stack in /GM2 is running
-            if [ -f /GM2/docker-compose.prod.yml ]; then
-              cd /GM2
-              echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker compose -f docker-compose.prod.yml up -d || true
-            fi
-
-            sleep 5
-            echo "=== 8. DOCKER CONTAINERS (AFTER) & LOCAL CURL ==="
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-            echo '${{ secrets.VPS_PASSWORD }}' | sudo -S ss -tulpn | grep -E ':80 |:443 |:3000 |:9100 ' || true
-            curl -ksSI --max-time 5 -H "Host: gm2.equibiomedic.co" https://181.205.220.123/login || true
-            curl -ksSI --max-time 5 -H "Host: www.equibiomedic.co" https://181.205.220.123/ || true
-            curl -ksSI --max-time 5 -H "Host: gm2dev.equibiomedic.co" https://181.205.220.123/login || true
